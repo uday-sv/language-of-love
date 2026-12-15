@@ -24,7 +24,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
 
       - name: Install dependencies
         run: |
@@ -34,8 +34,14 @@ jobs:
             npm install
           fi
 
+      - name: Type check
+        run: npm run lint
+
       - name: Build static bundle
         run: npm run build
+
+      - name: Disable Jekyll processing
+        run: touch dist/.nojekyll
 
       - name: Setup GitHub Pages
         uses: actions/configure-pages@v5
