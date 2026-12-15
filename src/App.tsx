@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { RoseExperience } from './scene/RoseExperience';
 import { HudOverlay } from './components/HudOverlay';
+import { TerminalPanel } from './components/TerminalPanel';
 import type { PhaseStates, TimelineSnapshot } from './scene/timeline';
 
 const INITIAL_PHASES: PhaseStates = {
@@ -35,16 +36,20 @@ export default function App() {
   const timerValueRef = useRef<HTMLSpanElement | null>(null);
   const quoteContainerRef = useRef<HTMLDivElement | null>(null);
 
-  // Coarse React state (changes only a few times across the whole 25s sequence)
+  // Coarse React state
   const [ready, setReady] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [phases, setPhases] = useState<PhaseStates>(INITIAL_PHASES);
   const [isComplete, setIsComplete] = useState(false);
+  const [hasInteracted, setHasInteracted] = useState(false);
+  const [terminalCollapsed, setTerminalCollapsed] = useState(false);
+  const [terminalProgress, setTerminalProgress] = useState(0);
 
   const lastPhaseKeyRef = useRef('bud:false');
   const lastSentenceTextRef = useRef('');
   const lastLanguageTextRef = useRef('');
   const lastTimerTextRef = useRef('');
+  const lastTerminalUpdateMsRef = useRef(0);
 
   const handleFrame = useCallback((snapshot: TimelineSnapshot) => {
     if (hudContainerRef.current) {
@@ -76,6 +81,21 @@ export default function App() {
       quoteContainerRef.current.style.opacity = snapshot.quoteOpacity.toFixed(3);
     }
 
+    // Throttle terminal auto-typer React updates cleanly to ~8Hz (zero jitter on canvas)
+    const nowMs = performance.now();
+    if (
+      nowMs - lastTerminalUpdateMsRef.current >= 120 ||
+      snapshot.isComplete ||
+      snapshot.progress === 0
+    ) {
+      lastTerminalUpdateMsRef.current = nowMs;
+      setTerminalProgress((prev) =>
+        Math.abs(prev - snapshot.progress) > 0.002 || snapshot.isComplete
+          ? snapshot.progress
+          : prev,
+      );
+    }
+
     const phaseKey = `${snapshot.phases.active}:${snapshot.isComplete}`;
     if (phaseKey !== lastPhaseKeyRef.current) {
       lastPhaseKeyRef.current = phaseKey;
@@ -95,6 +115,7 @@ export default function App() {
       paused,
       onReady: () => setReady(true),
       onFrame: handleFrame,
+      onFirstInteract: () => setHasInteracted(true),
       onError: (msg) => setErrorMessage(msg),
     });
 
@@ -112,8 +133,11 @@ export default function App() {
     lastSentenceTextRef.current = '';
     lastLanguageTextRef.current = '';
     lastTimerTextRef.current = '';
+    lastTerminalUpdateMsRef.current = 0;
     setPhases(INITIAL_PHASES);
     setIsComplete(false);
+    setHasInteracted(false);
+    setTerminalProgress(0);
     experienceRef.current?.replay();
   }, []);
 
@@ -121,41 +145,68 @@ export default function App() {
 
   return (
     <main
-      className="relative h-dvh w-screen overflow-hidden bg-[#04030a]"
+      className="flex h-dvh w-screen flex-col overflow-hidden bg-[#04030a]"
       data-state={appState}
       data-phase={phases.active}
     >
-      {/* Dedicated empty mount node for the WebGL canvas */}
-      <div
-        ref={canvasMountRef}
-        className="absolute inset-0 h-full w-full"
-        aria-label="Language of Love interactive 3D rose"
-      />
-
-      {/* Graceful fallback if WebGL is unavailable */}
-      {errorMessage && (
-        <div className="relative z-20 flex h-full w-full flex-col items-center justify-center px-6 text-center">
-          <h1 className="font-serif-editorial text-3xl italic text-[#ff9cc4]">
-            Language of Love
-          </h1>
-          <p className="font-hud mt-3 max-w-sm text-sm text-white/70">{errorMessage}</p>
+      {/* Sleek studio window top bar inspired by the reference preview */}
+      <header className="relative z-20 flex shrink-0 items-center justify-between border-b border-white/[0.07] bg-[#080712] px-3.5 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2 sm:px-5">
+        <div className="flex items-center gap-1.5" aria-hidden="true">
+          <span className="h-2.5 w-2.5 rounded-full bg-[#ff5f56]" />
+          <span className="h-2.5 w-2.5 rounded-full bg-[#ffbd2e]" />
+          <span className="h-2.5 w-2.5 rounded-full bg-[#27c93f]" />
         </div>
-      )}
+        <span className="font-mono-timer truncate px-2 text-[11px] tracking-[0.02em] text-white/75 sm:text-[12px]">
+          Language_of_Love — React · Three.js
+        </span>
+        <span className="font-mono-timer hidden text-[10.5px] text-white/35 sm:inline">
+          117 langs
+        </span>
+        <span className="w-[42px] sm:hidden" aria-hidden="true" />
+      </header>
 
-      {/* HUD, closing quote, Replay action, and bottom progress strip */}
+      {/* Main 3D Stage (fills remaining viewport cleanly, resizes smoothly when terminal toggles) */}
+      <div className="relative min-h-0 flex-1 overflow-hidden bg-[#04030a]">
+        <div
+          ref={canvasMountRef}
+          className="absolute inset-0 h-full w-full"
+          aria-label="Language of Love interactive 3D rose"
+        />
+
+        {errorMessage && (
+          <div className="relative z-20 flex h-full w-full flex-col items-center justify-center px-6 text-center">
+            <h1 className="font-serif-editorial text-3xl italic text-[#ff9cc4]">
+              Language of Love
+            </h1>
+            <p className="font-hud mt-3 max-w-sm text-sm text-white/70">{errorMessage}</p>
+          </div>
+        )}
+
+        {!errorMessage && (
+          <HudOverlay
+            refs={{
+              hudContainer: hudContainerRef,
+              sentenceValue: sentenceValueRef,
+              languageValue: languageValueRef,
+              progressFill: progressFillRef,
+              timerValue: timerValueRef,
+              quoteContainer: quoteContainerRef,
+            }}
+            phases={phases}
+            isComplete={isComplete}
+            showInteractHint={isComplete && !hasInteracted}
+            onReplay={handleReplay}
+          />
+        )}
+      </div>
+
+      {/* Synchronized collapsible live code terminal panel */}
       {!errorMessage && (
-        <HudOverlay
-          refs={{
-            hudContainer: hudContainerRef,
-            sentenceValue: sentenceValueRef,
-            languageValue: languageValueRef,
-            progressFill: progressFillRef,
-            timerValue: timerValueRef,
-            quoteContainer: quoteContainerRef,
-          }}
-          phases={phases}
+        <TerminalPanel
+          progress={terminalProgress}
           isComplete={isComplete}
-          onReplay={handleReplay}
+          collapsed={terminalCollapsed}
+          onToggleCollapse={() => setTerminalCollapsed((c) => !c)}
         />
       )}
     </main>

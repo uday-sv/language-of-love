@@ -141,8 +141,8 @@ export function evaluateCamera(t: number, aspect: number): CameraKeyframeState {
   const heartDownPos: [number, number, number] = [0.02, 4.65 * portraitBoost, 0.22];
   const heartDownTarget: [number, number, number] = [0, 2.02, 0];
 
-  // Segment 7 (17 - 25 s): QUOTE — wide shot of full rose, slow ~30° orbit, then drift down revealing stem & 3 leaves
-  const wideOrbitRadius = 9.2 * portraitBoost;
+  // Segment 7 (17 - 25 s): QUOTE — wide shot of full rose (~36% bloom height), slow ~30° orbit, then drift down revealing stem & 3 leaves
+  const wideOrbitRadius = 11.4 * portraitBoost;
 
   let position: [number, number, number] = budStartPos;
   let target: [number, number, number] = budStartTarget;
@@ -158,14 +158,12 @@ export function evaluateCamera(t: number, aspect: number): CameraKeyframeState {
     target = lerpVec3(budStartTarget, pushEndTarget, k);
   } else if (clampedT < 8) {
     const k = smootherstep(5, 8, clampedT);
-    // Curved descent rather than straight line
     position = lerpVec3(pushEndPos, lowTiltPos, k);
     position[0] += Math.sin(k * Math.PI) * 0.45;
     target = lerpVec3(pushEndTarget, lowTiltTarget, k);
     fov = lerp(45, 48, k);
   } else if (clampedT < 10) {
     const k = smootherstep(8, 10, clampedT);
-    // Sweep out and up around the bloom
     const arcAngle = lerp(-0.35, 1.28, k);
     const arcRadius = lerp(4.4, 4.15, k) * portraitBoost;
     const x = Math.sin(k * Math.PI) * 1.65 + lerp(lowTiltPos[0], topArcPos[0], k) * 0.35;
@@ -176,58 +174,56 @@ export function evaluateCamera(t: number, aspect: number): CameraKeyframeState {
     fov = lerp(48, 46, k);
   } else if (clampedT < 16) {
     const k = clamp01((clampedT - 10) / 6);
-    const enterBlend = smootherstep(10, 11.2, clampedT);
-    const spiralTheta = k * Math.PI * 1.15;
-    const spiralR = lerp(0.55, 0.34, k);
+    const enterBlend = smootherstep(10, 11.4, clampedT);
+    const spiralTheta = k * Math.PI * 0.95;
+    const spiralR = lerp(0.85, 0.55, k);
     const interiorPos: [number, number, number] = [
-      Math.cos(spiralTheta) * spiralR,
+      Math.cos(spiralTheta) * spiralR + 0.35,
       lerp(flyStartPos[1], flyEndPos[1], k),
-      Math.sin(spiralTheta) * spiralR + 0.25,
+      Math.sin(spiralTheta) * spiralR + 0.55,
     ];
     const interiorTarget: [number, number, number] = [
-      Math.cos(spiralTheta + 0.5) * 0.16,
-      lerp(2.15, 1.85, k),
-      Math.sin(spiralTheta + 0.5) * 0.16,
+      -0.35 + Math.cos(spiralTheta + 0.5) * 0.15,
+      lerp(2.25, 1.95, k),
+      Math.sin(spiralTheta + 0.5) * 0.15,
     ];
 
     position = lerpVec3(topArcPos, interiorPos, enterBlend);
     target = lerpVec3(topArcTarget, interiorTarget, enterBlend);
-    // Gentle cinematic roll inside the petals
-    roll = Math.sin(k * Math.PI) * 0.17 * Math.cos(k * Math.PI * 0.65);
-    fov = lerp(46, 54, Math.sin(k * Math.PI));
+    roll = Math.sin(k * Math.PI) * 0.12 * Math.cos(k * Math.PI * 0.6);
+    fov = lerp(46, 52, Math.sin(k * Math.PI));
   } else if (clampedT < 17) {
-    // 16.0 - 16.45: snap smoothly straight down the radial heart; 16.45 - 17.0: fast pull-back
     if (clampedT < 16.45) {
       const k = smootherstep(16, 16.45, clampedT);
       const prevEnd: [number, number, number] = [
-        Math.cos(Math.PI * 1.15) * 0.34,
+        Math.cos(Math.PI * 0.95) * 0.55 + 0.35,
         flyEndPos[1],
-        Math.sin(Math.PI * 1.15) * 0.34 + 0.25,
+        Math.sin(Math.PI * 0.95) * 0.55 + 0.55,
       ];
       position = lerpVec3(prevEnd, heartDownPos, k);
-      target = lerpVec3([0, 1.85, 0], heartDownTarget, k);
-      roll = lerp(0.05, 0, k);
+      target = lerpVec3([-0.35, 1.95, 0], heartDownTarget, k);
+      roll = lerp(0.03, 0, k);
       fov = lerp(48, 46, k);
     } else {
       const k = smootherstep(16.45, 17.0, clampedT);
       const wideStartPos: [number, number, number] = [
         Math.sin(-0.26) * wideOrbitRadius,
-        2.35,
+        2.55,
         Math.cos(-0.26) * wideOrbitRadius,
       ];
-      const wideStartTarget: [number, number, number] = [0, 1.35, 0];
+      const wideStartTarget: [number, number, number] = [0, 1.45, 0];
       position = lerpVec3(heartDownPos, wideStartPos, k);
       target = lerpVec3(heartDownTarget, wideStartTarget, k);
       fov = lerp(46, 44, k);
     }
   } else {
-    // 17 - 25 s: Wide shot of full rose (~35% bloom height), slow 30° orbit + drift down revealing stem & 3 leaves
-    const kOrbit = smootherstep(17, 23.5, clampedT);
-    const kDriftDown = smootherstep(19.5, 24.6, clampedT);
-    const orbitAngle = lerp(-0.26, 0.27, kOrbit); // ~30.4 degrees total orbit
-    const radius = lerp(wideOrbitRadius, wideOrbitRadius * 1.16, kDriftDown);
-    const camY = lerp(2.35, -0.35, kDriftDown);
-    const targetY = lerp(1.35, -0.65, kDriftDown);
+    // 17 - 25 s: Wide shot of full rose, slow ~30° orbit + gentle descent revealing stem & all 3 veined leaves
+    const kOrbit = smootherstep(17, 23.6, clampedT);
+    const kDriftDown = smootherstep(19.6, 24.8, clampedT);
+    const orbitAngle = lerp(-0.26, 0.27, kOrbit);
+    const radius = lerp(wideOrbitRadius, wideOrbitRadius * 1.12, kDriftDown);
+    const camY = lerp(2.55, 0.35, kDriftDown);
+    const targetY = lerp(1.45, -0.35, kDriftDown);
 
     position = [
       Math.sin(orbitAngle) * radius,

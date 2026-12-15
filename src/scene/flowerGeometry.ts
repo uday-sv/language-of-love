@@ -494,9 +494,9 @@ export function generateRoseInstances(): RoseInstanceBuffers {
   // 4. THREE VEINED LEAVES (1,775 sprites, 8%: outline + midrib + lateral veins)
   // =========================================================================
   const leafConfigs = [
-    { stemT: 0.28, azimuth: 0.35, length: 1.55, maxHalfWidth: 0.48, pitch: 0.42, count: 585 },
-    { stemT: 0.51, azimuth: 2.82, length: 1.72, maxHalfWidth: 0.54, pitch: 0.38, count: 605 },
-    { stemT: 0.72, azimuth: -0.78, length: 1.44, maxHalfWidth: 0.45, pitch: 0.48, count: 585 },
+    { stemT: 0.27, azimuth: 0.25, length: 1.58, maxHalfWidth: 0.50, pitch: 0.36, count: 585 },
+    { stemT: 0.50, azimuth: 2.92, length: 1.72, maxHalfWidth: 0.54, pitch: 0.32, count: 605 },
+    { stemT: 0.71, azimuth: -0.45, length: 1.48, maxHalfWidth: 0.46, pitch: 0.40, count: 585 },
   ];
 
   const leafForward = new THREE.Vector3();
@@ -514,7 +514,7 @@ export function generateRoseInstances(): RoseInstanceBuffers {
 
   for (const leaf of leafConfigs) {
     const attach = stemCurve.getPointAt(leaf.stemT);
-    // Local orthonormal leaf frame
+    // Local orthonormal leaf frame tilted slightly so leaf blades face outward/viewer cleanly
     leafForward
       .set(
         Math.cos(leaf.azimuth) * Math.cos(leaf.pitch),
@@ -523,6 +523,9 @@ export function generateRoseInstances(): RoseInstanceBuffers {
       )
       .normalize();
     leafSide.crossVectors(worldUp, leafForward).normalize();
+    // Tilt blade slightly forward (towards +Z / upward) so the silhouette reads clearly from front & orbit
+    leafNormal.crossVectors(leafForward, leafSide).normalize();
+    leafSide.lerp(new THREE.Vector3(0, 0.55, 0.83).normalize(), 0.28).normalize();
     leafNormal.crossVectors(leafForward, leafSide).normalize();
 
     const outlineCount = Math.floor(leaf.count * 0.46);
@@ -544,8 +547,8 @@ export function generateRoseInstances(): RoseInstanceBuffers {
       const distAlong = s * leaf.length;
       const distAcross = wNorm * hw;
       // Graceful outward droop + slight V-trough fold along midrib
-      const droop = -0.34 * s * s * leaf.length + 0.1 * Math.sin(Math.max(0, s) * Math.PI);
-      const vFold = Math.abs(distAcross) * 0.18;
+      const droop = -0.32 * s * s * leaf.length + 0.1 * Math.sin(Math.max(0, s) * Math.PI);
+      const vFold = Math.abs(distAcross) * 0.16;
 
       p0.copy(attach)
         .addScaledVector(leafForward, distAlong)
@@ -579,7 +582,7 @@ export function generateRoseInstances(): RoseInstanceBuffers {
       meta[mo + 2] = edgeGlow;
       meta[mo + 3] = Math.max(0, Math.min(1, s));
 
-      assignCommonParams(idx, growthT, (0.042 + rng() * 0.01) * scaleMul);
+      assignCommonParams(idx, growthT, (0.046 + rng() * 0.011) * scaleMul);
     };
 
     // 4a. Crisp leaf margin outline (left + right edges)
@@ -589,16 +592,15 @@ export function generateRoseInstances(): RoseInstanceBuffers {
       const halfPairs = Math.max(1, Math.floor(outlineCount / 2) - 1);
       const s = 0.03 + (pairIdx / halfPairs) * 0.96;
       const jitterW = side * (0.96 + (rng() - 0.5) * 0.05);
-      // Tangent roughly follows the curved edge
       const slope = (leafHalfWidthProfile(Math.min(1, s + 0.02)) - leafHalfWidthProfile(Math.max(0, s - 0.02))) / 0.04;
-      placeLeafPoint(s, jitterW, 0.95, 1.0, side * slope * 0.45, 1.02);
+      placeLeafPoint(s, jitterW, 0.96, 1.0, side * slope * 0.45, 1.08);
     }
 
     // 4b. Central midrib + short petiole
     for (let i = 0; i < midribCount; i++) {
       const s = -0.06 + (i / Math.max(1, midribCount - 1)) * 1.03;
       const wJitter = (rng() - 0.5) * 0.06;
-      placeLeafPoint(s, wJitter, 0.85, 1.0, 0.0, 0.96);
+      placeLeafPoint(s, wJitter, 0.9, 1.0, 0.0, 1.02);
     }
 
     // 4c. 6 pairs of curving pinnate veins from midrib to edge
@@ -608,10 +610,9 @@ export function generateRoseInstances(): RoseInstanceBuffers {
       const side = Math.floor(i / veinRoots.length) % 2 === 0 ? 1 : -1;
       const tAlongVein = 0.08 + rng() * 0.88;
       const sRoot = veinRoots[veinPair];
-      // Veins sweep forward toward the tip as they travel outward to the margin
       const s = Math.min(0.96, sRoot + tAlongVein * 0.16 * (1 - sRoot * 0.35));
       const wNorm = side * Math.pow(tAlongVein, 0.88) * 0.94;
-      placeLeafPoint(s, wNorm, 0.55 + tAlongVein * 0.25, 0.55, side * 0.85, 0.84);
+      placeLeafPoint(s, wNorm, 0.62 + tAlongVein * 0.26, 0.55, side * 0.85, 0.9);
     }
   }
 
@@ -634,14 +635,12 @@ export function generateRoseInstances(): RoseInstanceBuffers {
     const theta = sepalAngle + w * halfSpan;
 
     if (!isBloom) {
-      // Cupping snugly around lower bud
       const r = 0.18 + Math.sin(s * Math.PI * 0.72) * 0.54 + s * 0.14;
       const y = ROSE_RECEPTACLE_Y - 0.06 + s * 1.05;
       return out.set(Math.cos(theta) * r, y, Math.sin(theta) * r);
     } else {
-      // Peeling outward and curling down beneath the opened bloom
       const sepalLen = 1.28;
-      const flare = 0.75 + s * 1.38; // passes horizontal and curls softly downward
+      const flare = 0.75 + s * 1.38;
       const r = 0.2 + sepalLen * s * Math.sin(Math.min(Math.PI * 0.78, flare));
       const y = ROSE_RECEPTACLE_Y - 0.04 + sepalLen * s * Math.cos(flare) * 0.58 - s * s * 0.34;
       return out.set(Math.cos(theta) * r, y, Math.sin(theta) * r);
@@ -657,7 +656,6 @@ export function generateRoseInstances(): RoseInstanceBuffers {
       layerCounts.sepal++;
 
       const frac = i / Math.max(1, countForThisSepal - 1);
-      // Concentrate slightly more along pointed sepal silhouette & center rib
       const s = 0.04 + Math.pow(frac, 0.88) * 0.94;
       const w = (rng() - 0.5) * 1.9;
 
@@ -694,7 +692,7 @@ export function generateRoseInstances(): RoseInstanceBuffers {
 
       const mo = idx * 4;
       meta[mo] = LAYER_SEPAL;
-      meta[mo + 1] = 0.82 + s * 0.16; // emerges right as stem reaches top
+      meta[mo + 1] = 0.82 + s * 0.16;
       meta[mo + 2] = Math.min(1, Math.abs(w) * 0.7 + s * 0.45);
       meta[mo + 3] = s;
 
@@ -756,30 +754,34 @@ export function generateFloatingBudWords(count = 40): FloatingWordSpec[] {
 }
 
 /**
- * Generates oversized Cormorant Garamond serif words arranged in a slow
- * tilted spiral inside the bloom for the 10–16 s close-up fly-through.
+ * Generates oversized Cormorant Garamond serif words laid out in clean,
+ * non-overlapping tilted editorial rows that drift gracefully across the
+ * dark crimson bloom interior during 10–16 s (matching the reference film).
  */
 export function generateCloseupSpiralWords(count = 16): CloseupWordSpec[] {
-  const rng = createSeededRng(99317);
   const words: CloseupWordSpec[] = [];
+  const rows = 8;
+  const colsPerRow = Math.max(1, Math.ceil(count / rows));
 
   for (let i = 0; i < count; i++) {
-    const frac = i / Math.max(1, count - 1);
-    const spiralAngle = i * 1.45 + 0.4;
-    const radius = 0.42 + (i % 3) * 0.28 + rng() * 0.14;
-    const x = Math.cos(spiralAngle) * radius;
-    const z = Math.sin(spiralAngle) * radius;
-    const y = 1.9 + frac * 2.3 + (rng() - 0.5) * 0.16;
+    const row = Math.floor(i / colsPerRow);
+    const col = i % colsPerRow;
+    const rowNorm = row / Math.max(1, rows - 1); // 0..1
+
+    // Even vertical spacing so adjacent rows never overlap
+    const y = (rowNorm - 0.5) * 2.65;
+    const staggerX = (row % 2 === 0 ? -0.35 : 0.32) + (col - (colsPerRow - 1) * 0.5) * 1.65;
+    const depth = 2.65 + (row % 3) * 0.16;
 
     words.push({
       phraseIndex: i % CLOSEUP_PHRASES.length,
-      position: [x, y, z],
-      tiltZ: (i % 2 === 0 ? 1 : -1) * (0.12 + rng() * 0.2),
-      tiltY: spiralAngle + Math.PI * 0.5,
-      scale: 0.23 + rng() * 0.13,
-      driftSpeed: 0.09 + rng() * 0.06,
-      phaseOffset: frac,
-      seed: rng(),
+      position: [staggerX, y, depth],
+      tiltZ: -0.07 + (row % 2 === 0 ? 0.02 : -0.02),
+      tiltY: 0,
+      scale: 0.28 + (row % 2 === 0 ? 0.03 : 0),
+      driftSpeed: row % 2 === 0 ? 0.09 : -0.08,
+      phaseOffset: rowNorm,
+      seed: (i * 0.6180339) % 1,
     });
   }
 

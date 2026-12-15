@@ -33,6 +33,7 @@ export interface RoseExperienceOptions {
   paused?: boolean;
   onReady?: () => void;
   onFrame?: (snapshot: TimelineSnapshot) => void;
+  onFirstInteract?: () => void;
   onError?: (message: string) => void;
 }
 
@@ -62,6 +63,7 @@ export class RoseExperience {
   private scene: THREE.Scene | null = null;
   private camera: THREE.PerspectiveCamera | null = null;
   private controls: OrbitControls | null = null;
+  private resizeObserver: ResizeObserver | null = null;
 
   private roseMaterial: THREE.ShaderMaterial | null = null;
   private starMaterial: THREE.ShaderMaterial | null = null;
@@ -79,9 +81,26 @@ export class RoseExperience {
   private sequenceTime = 0;
   private swayTime = 0;
   private orbitActive = false;
+  private hasInteracted = false;
   private paused = false;
 
-  // Reusable scratch math objects (zero allocations in render loop)
+  // Aftersmooth damped camera state (eliminates sudden jumps across phase transitions)
+  private camDampInitialized = false;
+  private readonly _smoothCamPos = new THREE.Vector3();
+  private readonly _smoothTarget = new THREE.Vector3();
+  private _smoothRoll = 0;
+  private _smoothFov = 45;
+
+  // Reactive touch/pointer impulse state (gives silky inertia when dragging/touching after 25s)
+  private readonly _touchDirTarget = new THREE.Vector2(0, 0);
+  private readonly _touchDirSmooth = new THREE.Vector2(0, 0);
+  private _touchEnergyTarget = 0;
+  private _touchEnergySmooth = 0;
+  private _pointerDown = false;
+  private _lastPointerX = 0;
+  private _lastPointerY = 0;
+
+  // Reusable scratch math objects (zero GC allocations in render loop)
   private readonly _lookTarget = new THREE.Vector3();
   private readonly _forward = new THREE.Vector3();
   private readonly _upDefault = new THREE.Vector3(0, 1, 0);
@@ -100,7 +119,6 @@ export class RoseExperience {
   public async init(): Promise<void> {
     if (this.disposed) return;
 
-    // Await multi-script Google Fonts before building canvas texture atlases
     await waitForScriptFonts();
     if (this.disposed) return;
 
@@ -121,7 +139,7 @@ export class RoseExperience {
 
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.06;
+    renderer.toneMappingExposure = 0.96;
     renderer.setPixelRatio(
       this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2),
     );
@@ -132,9 +150,14 @@ export class RoseExperience {
     canvas.style.width = '100%';
     canvas.style.height = '100%';
     canvas.style.display = 'block';
+    canvas.style.touchAction = 'none';
     canvas.setAttribute('data-testid', 'rose-canvas');
     canvas.addEventListener('webglcontextlost', this.handleContextLost, false);
     canvas.addEventListener('webglcontextrestored', this.handleContextRestored, false);
+    canvas.addEventListener('pointerdown', this.handlePointerDown, { passive: true });
+    canvas.addEventListener('pointermove', this.handlePointerMove, { passive: true });
+    window.addEventListener('pointerup', this.handlePointerUp, { passive: true });
+    window.addEventListener('pointercancel', this.handlePointerUp, { passive: true });
 
     this.container.appendChild(canvas);
     this.renderer = renderer;
@@ -146,7 +169,7 @@ export class RoseExperience {
     const camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 120);
     this.camera = camera;
 
-    // Post-processing: soft half-resolution UnrealBloomPass on GPU
+    // Calibrated subtle half-resolution bloom on GPU (never washes out to white!)
     if (!this.isSoftwareGl) {
       const composer = new EffectComposer(renderer);
       const renderPass = new RenderPass(scene, camera);
@@ -154,9 +177,9 @@ export class RoseExperience {
 
       const bloomPass = new UnrealBloomPass(
         new THREE.Vector2(Math.max(1, Math.floor(width / 2)), Math.max(1, Math.floor(height / 2))),
-        0.38, // soft low strength
-        0.52, // delicate spread
-        0.22, // threshold so pink/mint words gently glow
+        0.16, // subtle poetic glow, no white blowout
+        0.34, // tight refined halo
+        0.68, // high threshold so only luminous highlights bloom softly
       );
       composer.addPass(bloomPass);
       composer.addPass(new OutputPass());
@@ -166,18 +189,23 @@ export class RoseExperience {
       this.disposables.push(composer);
     }
 
-    // OrbitControls (inactive until t >= 25s)
+    // Smooth touch-first OrbitControls (activates seamlessly at t >= 25s)
     const controls = new OrbitControls(camera, canvas);
     controls.enabled = false;
     controls.enableDamping = !this.isSoftwareGl;
-    controls.dampingFactor = 0.06;
+    controls.dampingFactor = 0.045; // buttery inertial coast after touch release
     controls.enablePan = false;
-    controls.minDistance = 2.6;
-    controls.maxDistance = 18.0;
-    controls.minPolarAngle = 0.14;
-    controls.maxPolarAngle = Math.PI - 0.18;
-    controls.rotateSpeed = 0.72;
-    controls.zoomSpeed = 0.8;
+    controls.minDistance = 4.4;
+    controls.maxDistance = 20.0;
+    controls.minPolarAngle = 0.16;
+    controls.maxPolarAngle = Math.PI - 0.22;
+    controls.rotateSpeed = 0.65;
+    controls.zoomSpeed = 0.72;
+    controls.touches = {
+      ONE: THREE.TOUCH.ROTATE,
+      TWO: THREE.TOUCH.DOLLY_ROTATE,
+    };
+    controls.addEventListener('start', this.handleControlsStart);
     this.controls = controls;
 
     // Build procedural texture atlases
@@ -186,28 +214,24 @@ export class RoseExperience {
     const serifAtlas = buildCloseupSerifAtlas(maxAniso, this.isSoftwareGl);
     this.disposables.push(mainAtlas.texture, serifAtlas.texture);
 
-    // 1. Background starfield (~150 tiny faintly twinkling white dots)
     this.buildStarfield(scene);
-
-    // 2. Single InstancedMesh for all 22,186 rose text sprites
     this.buildRoseInstancedMesh(scene, mainAtlas.texture, mainAtlas.cells);
-
-    // 3. ~40 larger foreground glowing words during bud phase (0–5 s)
     this.buildFloatingBudWords(scene, mainAtlas.texture, mainAtlas.cells);
-
-    // 4. Oversized Cormorant Garamond muted-mint words during close-up fly-through (10–16 s)
     this.buildCloseupSerifWords(scene, serifAtlas.texture, serifAtlas.cells);
 
-    // Pre-compile shaders on GPU to eliminate first-frame hitch
     if (!this.isSoftwareGl) {
       renderer.compile(scene, camera);
     }
 
     window.addEventListener('resize', this.handleResize);
     window.addEventListener('orientationchange', this.handleResize);
+    if (typeof ResizeObserver !== 'undefined') {
+      this.resizeObserver = new ResizeObserver(() => this.handleResize());
+      this.resizeObserver.observe(this.container);
+    }
 
-    // Render initial frame immediately
-    this.applyStateAtTime(this.sequenceTime);
+    // Snap initial camera cleanly on load, then damp smoothly during playback
+    this.applyStateAtTime(this.sequenceTime, 0, true);
     if (this.sequenceTime >= SEQUENCE_DURATION) {
       this.activateOrbitControls();
     }
@@ -228,7 +252,6 @@ export class RoseExperience {
     const speeds = new Float32Array(starCount);
 
     for (let i = 0; i < starCount; i++) {
-      // Distribute stars on a distant celestial shell surrounding the rose
       const u = rng();
       const v = rng();
       const theta = u * Math.PI * 2;
@@ -239,9 +262,9 @@ export class RoseExperience {
       positions[i * 3 + 1] = radius * Math.cos(phi);
       positions[i * 3 + 2] = radius * Math.sin(phi) * Math.sin(theta);
 
-      sizes[i] = 2.4 + rng() * 3.0;
+      sizes[i] = 2.2 + rng() * 2.6;
       phases[i] = rng() * Math.PI * 2;
-      speeds[i] = 0.6 + rng() * 1.8;
+      speeds[i] = 0.6 + rng() * 1.6;
     }
 
     const geometry = new THREE.BufferGeometry();
@@ -268,7 +291,6 @@ export class RoseExperience {
     const roseData = generateRoseInstances();
     const count = roseData.count;
 
-    // Base quad shared by all 22,186 instances; drop unused normal to stay well under 16 vertex attributes
     const basePlane = new THREE.PlaneGeometry(1, 1);
     basePlane.deleteAttribute('normal');
 
@@ -319,16 +341,15 @@ export class RoseExperience {
       uvRects[pOff + 2] = cell.uW;
       uvRects[pOff + 3] = cell.vH;
 
-      shaderParams[pOff] = roseData.params[pOff]; // delay
-      shaderParams[pOff + 1] = roseData.params[pOff + 1]; // seed
-      shaderParams[pOff + 2] = roseData.params[pOff + 2]; // baseScale
-      shaderParams[pOff + 3] = cell.aspect; // text aspect ratio
+      shaderParams[pOff] = roseData.params[pOff];
+      shaderParams[pOff + 1] = roseData.params[pOff + 1];
+      shaderParams[pOff + 2] = roseData.params[pOff + 2];
+      shaderParams[pOff + 3] = cell.aspect;
 
       encodeBasisQuat(roseData.budRight, roseData.budUp, i, budQuats);
       encodeBasisQuat(roseData.bloomRight, roseData.bloomUp, i, bloomQuats);
     }
 
-    // 8 custom attributes + position + uv + instanceMatrix(4) = 14 <= 16 WebGL limit
     basePlane.setAttribute('aStartPos', new THREE.InstancedBufferAttribute(roseData.startPos, 3));
     basePlane.setAttribute('aBudPos', new THREE.InstancedBufferAttribute(roseData.budPos, 3));
     basePlane.setAttribute('aBloomPos', new THREE.InstancedBufferAttribute(roseData.bloomPos, 3));
@@ -341,7 +362,6 @@ export class RoseExperience {
     const material = createRoseShaderMaterial(atlasTexture);
     this.roseMaterial = material;
 
-    // Single InstancedMesh draw call for all 22,186 text sprites
     const instancedMesh = new THREE.InstancedMesh(basePlane, material, count);
     const identity = new THREE.Matrix4();
     for (let i = 0; i < count; i++) {
@@ -471,11 +491,36 @@ export class RoseExperience {
     this.disposables.push(geom, material);
   }
 
-  private applyStateAtTime(t: number): void {
+  private applyStateAtTime(t: number, dt: number, snapCamera = false): void {
     const camera = this.camera;
     if (!camera) return;
 
     const snapshot = evaluateTimeline(t, camera.aspect);
+
+    // Smoothly decay reactive touch breeze inertia
+    const decayRate = this._pointerDown ? 5.0 : 2.6;
+    this._touchEnergySmooth = THREE.MathUtils.damp(
+      this._touchEnergySmooth,
+      this._touchEnergyTarget,
+      decayRate,
+      dt,
+    );
+    this._touchDirSmooth.x = THREE.MathUtils.damp(
+      this._touchDirSmooth.x,
+      this._touchDirTarget.x,
+      4.5,
+      dt,
+    );
+    this._touchDirSmooth.y = THREE.MathUtils.damp(
+      this._touchDirSmooth.y,
+      this._touchDirTarget.y,
+      4.5,
+      dt,
+    );
+    if (!this._pointerDown) {
+      this._touchEnergyTarget = THREE.MathUtils.damp(this._touchEnergyTarget, 0, 2.2, dt);
+      this._touchDirTarget.multiplyScalar(Math.exp(-2.0 * dt));
+    }
 
     // Update shader uniforms
     if (this.roseMaterial) {
@@ -487,6 +532,8 @@ export class RoseExperience {
       u.uInterior.value = snapshot.uInterior;
       u.uMeshDelicacy.value = snapshot.uMeshDelicacy;
       u.uSwayTime.value = this.swayTime;
+      u.uTouchDir.value.copy(this._touchDirSmooth);
+      u.uTouchEnergy.value = this._touchEnergySmooth;
     }
 
     if (this.starMaterial) {
@@ -503,20 +550,39 @@ export class RoseExperience {
       this.closeupMaterial.uniforms.uCloseupAlpha.value = snapshot.uCloseupAlpha;
     }
 
-    // Drive camera during the 0..25 s sequence; yield to OrbitControls after 25 s
+    // Drive camera with exponential aftersmooth damping during the 0..25 s sequence
     if (!this.orbitActive) {
       const { position, target, roll, fov } = snapshot.camera;
-      camera.position.set(position[0], position[1], position[2]);
-      this._lookTarget.set(target[0], target[1], target[2]);
+      if (snapCamera || !this.camDampInitialized || dt <= 0) {
+        this._smoothCamPos.set(position[0], position[1], position[2]);
+        this._smoothTarget.set(target[0], target[1], target[2]);
+        this._smoothRoll = roll;
+        this._smoothFov = fov;
+        this.camDampInitialized = true;
+      } else {
+        // Silky exponential lag ("aftersmooth") makes every camera curve feel weighted & cinematic
+        const lambda = 5.4;
+        this._smoothCamPos.x = THREE.MathUtils.damp(this._smoothCamPos.x, position[0], lambda, dt);
+        this._smoothCamPos.y = THREE.MathUtils.damp(this._smoothCamPos.y, position[1], lambda, dt);
+        this._smoothCamPos.z = THREE.MathUtils.damp(this._smoothCamPos.z, position[2], lambda, dt);
+        this._smoothTarget.x = THREE.MathUtils.damp(this._smoothTarget.x, target[0], lambda, dt);
+        this._smoothTarget.y = THREE.MathUtils.damp(this._smoothTarget.y, target[1], lambda, dt);
+        this._smoothTarget.z = THREE.MathUtils.damp(this._smoothTarget.z, target[2], lambda, dt);
+        this._smoothRoll = THREE.MathUtils.damp(this._smoothRoll, roll, 4.6, dt);
+        this._smoothFov = THREE.MathUtils.damp(this._smoothFov, fov, 4.8, dt);
+      }
 
-      if (Math.abs(camera.fov - fov) > 0.01) {
-        camera.fov = fov;
+      camera.position.copy(this._smoothCamPos);
+      this._lookTarget.copy(this._smoothTarget);
+
+      if (Math.abs(camera.fov - this._smoothFov) > 0.01) {
+        camera.fov = this._smoothFov;
         camera.updateProjectionMatrix();
       }
 
-      if (Math.abs(roll) > 0.0001) {
+      if (Math.abs(this._smoothRoll) > 0.0001) {
         this._forward.subVectors(this._lookTarget, camera.position).normalize();
-        this._rollQuat.setFromAxisAngle(this._forward, roll);
+        this._rollQuat.setFromAxisAngle(this._forward, this._smoothRoll);
         this._camUp.copy(this._upDefault).applyQuaternion(this._rollQuat);
         camera.up.copy(this._camUp);
       } else {
@@ -532,10 +598,9 @@ export class RoseExperience {
 
   private activateOrbitControls(): void {
     if (this.orbitActive || !this.controls || !this.camera) return;
-    const endSnap = evaluateTimeline(SEQUENCE_DURATION, this.camera.aspect);
-    const [tx, ty, tz] = endSnap.camera.target;
+    // Hand over seamlessly from the damped camera position/target so there is ZERO snap
     this.camera.up.copy(this._upDefault);
-    this.controls.target.set(tx, ty, tz);
+    this.controls.target.copy(this._smoothTarget);
     this.controls.enabled = true;
     this.controls.update();
     this.orbitActive = true;
@@ -546,11 +611,17 @@ export class RoseExperience {
     this.swayTime = 0;
     this.paused = false;
     this.orbitActive = false;
+    this.hasInteracted = false;
+    this.camDampInitialized = false;
+    this._touchEnergyTarget = 0;
+    this._touchEnergySmooth = 0;
+    this._touchDirTarget.set(0, 0);
+    this._touchDirSmooth.set(0, 0);
     if (this.controls) {
       this.controls.enabled = false;
     }
     this.lastNowMs = performance.now();
-    this.applyStateAtTime(0);
+    this.applyStateAtTime(0, 0, true);
   }
 
   private renderFrame(): void {
@@ -573,17 +644,15 @@ export class RoseExperience {
       this.swayTime += dt;
       if (this.sequenceTime < SEQUENCE_DURATION) {
         this.sequenceTime = Math.min(SEQUENCE_DURATION, this.sequenceTime + dt);
+        this.applyStateAtTime(this.sequenceTime, dt, false);
         if (this.sequenceTime >= SEQUENCE_DURATION) {
-          this.applyStateAtTime(SEQUENCE_DURATION);
           this.activateOrbitControls();
-        } else {
-          this.applyStateAtTime(this.sequenceTime);
         }
       } else {
-        this.applyStateAtTime(SEQUENCE_DURATION);
+        this.applyStateAtTime(SEQUENCE_DURATION, dt, false);
       }
     } else {
-      this.applyStateAtTime(this.sequenceTime);
+      this.applyStateAtTime(this.sequenceTime, 0, true);
     }
 
     this.renderFrame();
@@ -599,10 +668,6 @@ export class RoseExperience {
     }
   }
 
-  /**
-   * Software-WebGL pacing guard: waits for CPU WebGL draw commands to retire,
-   * then yields 80 ms so the browser main thread stays responsive.
-   */
   private afterDraw(cb: () => void): void {
     const gl = this.renderer?.getContext() as WebGL2RenderingContext | null;
     if (!gl || typeof gl.fenceSync !== 'function') {
@@ -629,6 +694,45 @@ export class RoseExperience {
 
     this.frameHandle = window.setTimeout(poll, 5);
   }
+
+  private readonly handleControlsStart = (): void => {
+    if (!this.hasInteracted && this.orbitActive) {
+      this.hasInteracted = true;
+      this.options.onFirstInteract?.();
+    }
+  };
+
+  private readonly handlePointerDown = (e: PointerEvent): void => {
+    if (!this.orbitActive) return;
+    this._pointerDown = true;
+    this._lastPointerX = e.clientX;
+    this._lastPointerY = e.clientY;
+    this._touchEnergyTarget = Math.min(1, this._touchEnergyTarget + 0.55);
+    if (!this.hasInteracted) {
+      this.hasInteracted = true;
+      this.options.onFirstInteract?.();
+    }
+  };
+
+  private readonly handlePointerMove = (e: PointerEvent): void => {
+    if (!this.orbitActive || !this._pointerDown) return;
+    const dx = e.clientX - this._lastPointerX;
+    const dy = e.clientY - this._lastPointerY;
+    this._lastPointerX = e.clientX;
+    this._lastPointerY = e.clientY;
+
+    const normX = THREE.MathUtils.clamp(dx / 28, -1.2, 1.2);
+    const normY = THREE.MathUtils.clamp(dy / 28, -1.2, 1.2);
+    this._touchDirTarget.set(
+      THREE.MathUtils.clamp(this._touchDirTarget.x * 0.65 + normX * 0.55, -1, 1),
+      THREE.MathUtils.clamp(this._touchDirTarget.y * 0.65 + normY * 0.55, -1, 1),
+    );
+    this._touchEnergyTarget = Math.min(1, 0.35 + Math.hypot(normX, normY) * 0.65);
+  };
+
+  private readonly handlePointerUp = (): void => {
+    this._pointerDown = false;
+  };
 
   private readonly handleResize = (): void => {
     if (this.disposed || !this.renderer || !this.camera) return;
@@ -673,8 +777,16 @@ export class RoseExperience {
     window.clearTimeout(this.frameHandle);
     window.removeEventListener('resize', this.handleResize);
     window.removeEventListener('orientationchange', this.handleResize);
+    window.removeEventListener('pointerup', this.handlePointerUp);
+    window.removeEventListener('pointercancel', this.handlePointerUp);
+
+    if (this.resizeObserver) {
+      this.resizeObserver.disconnect();
+      this.resizeObserver = null;
+    }
 
     if (this.controls) {
+      this.controls.removeEventListener('start', this.handleControlsStart);
       this.controls.dispose();
       this.controls = null;
     }
@@ -688,6 +800,8 @@ export class RoseExperience {
       const canvas = this.renderer.domElement;
       canvas.removeEventListener('webglcontextlost', this.handleContextLost);
       canvas.removeEventListener('webglcontextrestored', this.handleContextRestored);
+      canvas.removeEventListener('pointerdown', this.handlePointerDown);
+      canvas.removeEventListener('pointermove', this.handlePointerMove);
       this.renderer.dispose();
       if (canvas.parentElement === this.container) {
         this.container.removeChild(canvas);

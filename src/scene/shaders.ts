@@ -2,8 +2,9 @@ import * as THREE from 'three';
 
 /**
  * Custom ShaderMaterial for the single 22,186-sprite InstancedMesh rose.
- * Uses packed quaternion orientation attributes (aBudQuat, aBloomQuat) so total
- * vertex attributes stay strictly within WebGL's 16-attribute hardware limit (14 used).
+ * Uses NormalBlending with calibrated velvety rose-pink / mint tones so
+ * overlapping petal layers build lush floral depth without blowing out to white
+ * on GPU bloom passes.
  */
 export function createRoseShaderMaterial(atlasTexture: THREE.Texture): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
@@ -16,6 +17,8 @@ export function createRoseShaderMaterial(atlasTexture: THREE.Texture): THREE.Sha
       uInterior: { value: 0 },
       uMeshDelicacy: { value: 0 },
       uSwayTime: { value: 0 },
+      uTouchDir: { value: new THREE.Vector2(0, 0) },
+      uTouchEnergy: { value: 0 },
     },
     vertexShader: /* glsl */ `
       uniform float uBud;
@@ -25,6 +28,8 @@ export function createRoseShaderMaterial(atlasTexture: THREE.Texture): THREE.Sha
       uniform float uInterior;
       uniform float uMeshDelicacy;
       uniform float uSwayTime;
+      uniform vec2 uTouchDir;
+      uniform float uTouchEnergy;
 
       attribute vec3 aStartPos;
       attribute vec3 aBudPos;
@@ -79,15 +84,15 @@ export function createRoseShaderMaterial(atlasTexture: THREE.Texture): THREE.Sha
         float visibility = 1.0;
 
         if (isPetal || isHeart) {
-          // 1) Streaming arrival from left & right edges (0 - 3.4s)
-          float dStart = delay * 0.62;
-          float arrive = clamp((uBud * 1.18 - dStart) / 0.42, 0.0, 1.0);
-          float easedArrive = 1.0 - pow(1.0 - arrive, 3.0);
-          float speed = 3.0 * pow(1.0 - arrive, 2.0) * step(0.002, arrive) * step(arrive, 0.998);
+          // 1) Smooth horizontal streaming from left & right edges (0 - 3.4s)
+          float dStart = delay * 0.60;
+          float arrive = clamp((uBud * 1.18 - dStart) / 0.44, 0.0, 1.0);
+          float easedArrive = 1.0 - pow(1.0 - arrive, 3.4);
+          float speed = 3.4 * pow(1.0 - arrive, 2.4) * step(0.002, arrive) * step(arrive, 0.998);
 
           // 2) Outer petals open first (layerNorm=1), inner petals later (layerNorm=0)
-          float openDelay = isHeart ? 0.25 : (1.0 - layerNorm) * 0.44;
-          float openT = smoother(openDelay, openDelay + 0.56, uBloom);
+          float openDelay = isHeart ? 0.24 : (1.0 - layerNorm) * 0.42;
+          float openT = smoother(openDelay, openDelay + 0.58, uBloom);
 
           // Curved opening trajectory so petals peel outward with sculptural volume
           vec3 flowerPos = mix(aBudPos, aBloomPos, openT);
@@ -104,24 +109,23 @@ export function createRoseShaderMaterial(atlasTexture: THREE.Texture): THREE.Sha
           vec3 targetUp = rotateByQuat(vec3(0.0, 1.0, 0.0), qSurf);
 
           // During fast horizontal streaming, orient quads horizontally & stretch along X
-          float streakFactor = clamp(speed * 0.52, 0.0, 1.0);
+          float streakFactor = clamp(speed * 0.48, 0.0, 1.0);
           rightVec = normalize(mix(targetRight, vec3(1.0, 0.0, 0.0), streakFactor * 0.88));
           upVec = normalize(mix(targetUp, vec3(0.0, 1.0, 0.0), streakFactor * 0.88));
-          stretchX = 1.0 + speed * 5.8;
+          stretchX = 1.0 + speed * 5.2;
 
-          // Fade in cleanly right as streak enters
-          visibility = smoothstep(0.0, 0.14, arrive);
-          scaleMul = mix(0.88, 1.12, openT);
+          visibility = smoothstep(0.0, 0.16, arrive);
+          scaleMul = mix(0.86, 1.08, openT);
         } else {
-          // Stem, Leaves, and Sepals grow upward during 1-5s
-          float growStart = layerNorm * 0.78;
-          float grow = smoother(growStart, growStart + 0.22, uStem * 1.05);
+          // Stem, Leaves, and Sepals grow upward smoothly during 1-5s
+          float growStart = layerNorm * 0.76;
+          float grow = smoother(growStart, growStart + 0.24, uStem * 1.06);
 
           vec3 targetPos = aBudPos;
           vec4 qTarget = aBudQuat;
 
           if (isSepal) {
-            float sepalOpen = smoother(0.0, 0.62, uBloom);
+            float sepalOpen = smoother(0.0, 0.64, uBloom);
             targetPos = mix(aBudPos, aBloomPos, sepalOpen);
             qTarget = blendQuat(aBudQuat, aBloomQuat, sepalOpen);
           }
@@ -129,19 +133,24 @@ export function createRoseShaderMaterial(atlasTexture: THREE.Texture): THREE.Sha
           worldCenter = mix(aStartPos, targetPos, grow);
           rightVec = rotateByQuat(vec3(1.0, 0.0, 0.0), qTarget);
           upVec = rotateByQuat(vec3(0.0, 1.0, 0.0), qTarget);
-          scaleMul = 0.25 + 0.75 * grow;
-          visibility = smoothstep(0.0, 0.22, grow);
+          scaleMul = 0.28 + 0.72 * grow;
+          visibility = smoothstep(0.0, 0.24, grow);
         }
 
-        // Gentle organic noise sway (persists gently after 25s)
+        // Silky organic sway + reactive touch breeze after 25s
         float heightFactor = clamp((worldCenter.y + 4.3) / 7.5, 0.0, 1.0);
-        float swayPhase = uSwayTime * 0.85 + seed * 6.2831 + worldCenter.y * 0.55;
-        float flutterPhase = uSwayTime * 1.65 + seed * 12.566 + worldCenter.x * 1.4;
-        worldCenter.x += sin(swayPhase) * 0.048 * heightFactor + sin(flutterPhase) * 0.008 * edgeGlow;
-        worldCenter.z += cos(swayPhase * 0.82 + 1.1) * 0.042 * heightFactor;
-        worldCenter.y += sin(flutterPhase * 0.7) * 0.007 * heightFactor;
+        float swayPhase = uSwayTime * 0.78 + seed * 6.2831 + worldCenter.y * 0.5;
+        float flutterPhase = uSwayTime * 1.45 + seed * 12.566 + worldCenter.x * 1.25;
+        worldCenter.x += sin(swayPhase) * 0.045 * heightFactor + sin(flutterPhase) * 0.008 * edgeGlow;
+        worldCenter.z += cos(swayPhase * 0.78 + 1.1) * 0.04 * heightFactor;
+        worldCenter.y += sin(flutterPhase * 0.65) * 0.007 * heightFactor;
 
-        // Quad dimensions respecting true phrase aspect ratio and streak stretch
+        // Smooth touch-responsive sway & shimmer wave
+        float touchWave = sin(uSwayTime * 3.2 - worldCenter.y * 1.4 + seed * 6.28) * 0.5 + 0.5;
+        worldCenter.x += uTouchDir.x * 0.16 * heightFactor * uTouchEnergy;
+        worldCenter.z += uTouchDir.y * 0.14 * heightFactor * uTouchEnergy;
+        worldCenter.y += touchWave * 0.04 * uTouchEnergy * heightFactor;
+
         float quadH = baseScale * scaleMul;
         float quadW = quadH * textAspect * stretchX;
 
@@ -151,67 +160,69 @@ export function createRoseShaderMaterial(atlasTexture: THREE.Texture): THREE.Sha
 
         gl_Position = projectionMatrix * modelViewMatrix * vec4(vertexWorld, 1.0);
 
-        // Map unit plane UV (0..1) into the phrase's tight cell rectangle in the atlas
         vAtlasUv = aUvRect.xy + uv * aUvRect.zw;
 
         // =====================================================================
-        // Palette & Cinematic Lighting Mood
+        // Calibrated Velvety Rose & Mint Palette (never washes out to white!)
         // =====================================================================
         vec3 color;
         float alpha = visibility;
 
         if (isPetal) {
-          vec3 deepRose = vec3(0.88, 0.22, 0.49);      // #e03a7e
-          vec3 hotPink = vec3(1.0, 0.37, 0.66);        // #ff5fa8
-          vec3 blushEdge = vec3(1.0, 0.61, 0.77);      // #ff9cc4
-          vec3 pearlWhite = vec3(1.0, 0.94, 0.98);     // pale pink/white edge rim
+          // Deep velvet crimson base -> rose pink mid -> soft pastel blush rim
+          vec3 crimsonCore = vec3(0.42, 0.07, 0.22);   // deep rose shadow near inner base
+          vec3 roseMid = vec3(0.84, 0.24, 0.51);       // #d63d82 rich rose
+          vec3 hotPink = vec3(0.98, 0.42, 0.67);       // #fa6bab vibrant pink
+          vec3 blushRim = vec3(1.0, 0.74, 0.86);       // #ffbddb soft pale pink highlight
 
-          // Base-to-tip rose gradient + subtle per-sprite organic shimmer
-          color = mix(deepRose, hotPink, smoothstep(0.05, 0.72, uAlong));
-          color = mix(color, blushEdge, edgeGlow * 0.78);
-          color = mix(color, pearlWhite, pow(edgeGlow, 1.7) * (0.62 + uMeshDelicacy * 0.32));
+          // Inner layers slightly deeper crimson for realistic floral depth; outer tips airier pink
+          float depthShade = mix(0.35, 1.0, smoothstep(0.04, 0.78, uAlong));
+          float layerShade = mix(0.76, 1.05, layerNorm);
 
-          // Extra luminance during bud densification & glow (1-5s)
-          color *= 1.0 + uBudGlow * 0.26 + sin(uSwayTime * 1.8 + seed * 25.0) * 0.06;
+          color = mix(crimsonCore, roseMid, depthShade);
+          color = mix(color, hotPink, smoothstep(0.32, 0.86, uAlong) * layerShade);
+          color = mix(color, blushRim, pow(edgeGlow, 1.4) * (0.55 + uMeshDelicacy * 0.30));
 
-          // Subtle luminous streak boost while flying in
-          float streakBoost = clamp((stretchX - 1.0) * 0.16, 0.0, 0.5);
-          color = mix(color, blushEdge * 1.25, streakBoost);
+          // Subtle shimmer on touch & bud glow (kept well below white blowout!)
+          float shimmer = 1.0 + uBudGlow * 0.12 + uTouchEnergy * touchWave * 0.16 + sin(uSwayTime * 1.6 + seed * 22.0) * 0.04;
+          color *= shimmer;
 
-          // Base alpha tuned for rich additive glow without white-out saturation
-          float petalAlpha = mix(0.46, 0.78, edgeGlow * 0.6 + uAlong * 0.4);
-          // Fine translucent pink & white text-mesh look in the wide quote shot (17-25s)
-          petalAlpha = mix(petalAlpha, mix(0.32, 0.68, edgeGlow), uMeshDelicacy);
+          // Incoming streaks read slightly brighter blush while moving fast
+          float streakBoost = clamp((stretchX - 1.0) * 0.14, 0.0, 0.42);
+          color = mix(color, blushRim, streakBoost);
 
-          // 10-16s Close-up fly-through: darken surrounding petals into moody crimson borders
-          vec3 darkCrimson = mix(vec3(0.38, 0.05, 0.16), vec3(0.66, 0.12, 0.28), edgeGlow);
+          // Restrained translucent text-mesh alpha (never sums to opaque white)
+          float petalAlpha = mix(0.54, 0.86, edgeGlow * 0.55 + uAlong * 0.45);
+          petalAlpha = mix(petalAlpha, mix(0.42, 0.78, edgeGlow), uMeshDelicacy);
+
+          // 10-16s Close-up fly-through: rich dark crimson petal masses framing borders
+          vec3 darkCrimson = mix(vec3(0.34, 0.05, 0.16), vec3(0.62, 0.13, 0.30), edgeGlow);
           color = mix(color, darkCrimson, uInterior * 0.88);
-          petalAlpha *= mix(1.0, 0.64, uInterior);
+          petalAlpha *= mix(1.0, 0.78, uInterior);
 
           alpha *= petalAlpha;
         } else if (isHeart) {
-          // Glowing mint-green heart center visible when looking down into the bloom
-          vec3 coreMint = vec3(0.30, 1.0, 0.65);       // #4dffa6
-          vec3 coreGlow = vec3(0.75, 1.0, 0.88);
-          color = mix(coreMint, coreGlow, edgeGlow * 0.7);
-          color *= 1.2 + uBloom * 0.4;
-          alpha *= mix(0.48, 0.92, uBloom) * mix(1.0, 0.58, uInterior);
+          // Delicate glowing mint-green heart center
+          vec3 coreMint = vec3(0.24, 0.88, 0.58);
+          vec3 coreTip = vec3(0.58, 0.98, 0.78);
+          color = mix(coreMint, coreTip, edgeGlow * 0.65);
+          color *= 1.0 + uBloom * 0.22;
+          alpha *= mix(0.55, 0.92, uBloom) * mix(1.0, 0.55, uInterior);
         } else {
-          // Stem, Leaves & Sepals: glowing mint green (#2fd18a to #4dffa6)
-          vec3 mintDeep = vec3(0.18, 0.82, 0.54);      // #2fd18a
-          vec3 mintBright = vec3(0.30, 1.0, 0.65);     // #4dffa6
-          vec3 mintHighlight = vec3(0.68, 1.0, 0.84);
+          // Stem, Leaves & Sepals: crisp glowing mint green (#2fd18a to #4dffa6)
+          vec3 mintDeep = vec3(0.14, 0.68, 0.44);
+          vec3 mintBright = vec3(0.29, 0.96, 0.63);
+          vec3 mintEdge = vec3(0.60, 1.0, 0.80);
 
           color = mix(mintDeep, mintBright, 0.35 + edgeGlow * 0.65);
-          color = mix(color, mintHighlight, pow(edgeGlow, 2.0) * 0.45);
-          color *= 1.0 + sin(uSwayTime * 1.5 + seed * 18.0) * 0.06;
+          color = mix(color, mintEdge, pow(edgeGlow, 1.8) * 0.38);
+          color *= 1.0 + uTouchEnergy * 0.12 + sin(uSwayTime * 1.4 + seed * 18.0) * 0.04;
 
           float greenAlpha = isLeaf
-            ? mix(0.58, 0.90, edgeGlow)
-            : (isSepal ? mix(0.56, 0.86, edgeGlow) : mix(0.52, 0.78, edgeGlow));
+            ? mix(0.72, 0.96, edgeGlow)
+            : (isSepal ? mix(0.68, 0.92, edgeGlow) : mix(0.68, 0.90, edgeGlow));
 
-          // Dim foliage softly during the interior close-up fly-through
-          greenAlpha *= mix(1.0, 0.24, uInterior);
+          greenAlpha *= mix(1.0, 0.22, uInterior);
           alpha *= greenAlpha;
         }
 
@@ -227,10 +238,10 @@ export function createRoseShaderMaterial(atlasTexture: THREE.Texture): THREE.Sha
       varying float vAlpha;
 
       void main() {
-        if (vAlpha <= 0.004) discard;
+        if (vAlpha <= 0.005) discard;
         vec4 texel = texture2D(uAtlas, vAtlasUv);
         float a = texel.a * vAlpha;
-        if (a <= 0.008) discard;
+        if (a <= 0.015) discard;
 
         gl_FragColor = vec4(vColor * texel.rgb, a);
       }
@@ -239,7 +250,7 @@ export function createRoseShaderMaterial(atlasTexture: THREE.Texture): THREE.Sha
     depthWrite: false,
     depthTest: true,
     side: THREE.DoubleSide,
-    blending: THREE.AdditiveBlending,
+    blending: THREE.NormalBlending,
   });
 }
 
@@ -266,9 +277,9 @@ export function createStarfieldMaterial(): THREE.ShaderMaterial {
         vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
         gl_Position = projectionMatrix * mvPosition;
 
-        float twinkle = 0.48 + 0.52 * (0.5 + 0.5 * sin(uTime * aSpeed + aPhase));
+        float twinkle = 0.42 + 0.58 * (0.5 + 0.5 * sin(uTime * aSpeed + aPhase));
         vTwinkle = twinkle;
-        gl_PointSize = clamp(aSize * uPixelRatio * (34.0 / max(8.0, -mvPosition.z)), 1.5, 5.5);
+        gl_PointSize = clamp(aSize * uPixelRatio * (30.0 / max(8.0, -mvPosition.z)), 1.4, 4.4);
       }
     `,
     fragmentShader: /* glsl */ `
@@ -278,8 +289,8 @@ export function createStarfieldMaterial(): THREE.ShaderMaterial {
         vec2 c = gl_PointCoord - vec2(0.5);
         float d = length(c);
         if (d > 0.5) discard;
-        float soft = smoothstep(0.5, 0.02, d);
-        gl_FragColor = vec4(vec3(0.96, 0.97, 1.0), soft * vTwinkle * 0.85);
+        float soft = smoothstep(0.5, 0.04, d);
+        gl_FragColor = vec4(vec3(0.95, 0.96, 1.0), soft * vTwinkle * 0.72);
       }
     `,
     transparent: true,
@@ -321,15 +332,14 @@ export function createFloatingBudWordsMaterial(atlasTexture: THREE.Texture): THR
         float isMint = aStyle.x;
         float seed = aStyle.y;
 
-        float inA = smoothstep(fadeInT, fadeInT + 0.65, uTime);
-        float outA = 1.0 - smoothstep(fadeOutT - 0.75, fadeOutT, uTime);
+        float inA = smoothstep(fadeInT, fadeInT + 0.7, uTime);
+        float outA = 1.0 - smoothstep(fadeOutT - 0.8, fadeOutT, uTime);
         float lifeAlpha = inA * outA * uMasterAlpha;
 
         vec3 center = aBasePos + aVel * uTime;
-        center.x += sin(uTime * 0.7 + seed * 6.28) * 0.12;
-        center.y += cos(uTime * 0.55 + seed * 9.42) * 0.09;
+        center.x += sin(uTime * 0.65 + seed * 6.28) * 0.10;
+        center.y += cos(uTime * 0.5 + seed * 9.42) * 0.08;
 
-        // Camera-aligned billboard quad so foreground words stay 100% legible
         vec3 camRight = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
         vec3 camUp = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
 
@@ -340,10 +350,10 @@ export function createFloatingBudWordsMaterial(atlasTexture: THREE.Texture): THR
         gl_Position = projectionMatrix * viewMatrix * vec4(worldPos, 1.0);
         vAtlasUv = aUvRect.xy + uv * aUvRect.zw;
 
-        vec3 pinkColor = vec3(1.0, 0.60, 0.80);
-        vec3 mintColor = vec3(0.35, 1.0, 0.69);
+        vec3 pinkColor = vec3(0.96, 0.54, 0.75);
+        vec3 mintColor = vec3(0.36, 0.94, 0.66);
         vColor = mix(pinkColor, mintColor, isMint);
-        vAlpha = lifeAlpha * 0.86;
+        vAlpha = lifeAlpha * 0.85;
       }
     `,
     fragmentShader: /* glsl */ `
@@ -353,23 +363,24 @@ export function createFloatingBudWordsMaterial(atlasTexture: THREE.Texture): THR
       varying float vAlpha;
 
       void main() {
-        if (vAlpha <= 0.004) discard;
+        if (vAlpha <= 0.005) discard;
         vec4 texel = texture2D(uAtlas, vAtlasUv);
         float a = texel.a * vAlpha;
-        if (a <= 0.01) discard;
+        if (a <= 0.015) discard;
         gl_FragColor = vec4(vColor * texel.rgb, a);
       }
     `,
     transparent: true,
     depthWrite: false,
     depthTest: false,
-    blending: THREE.AdditiveBlending,
+    blending: THREE.NormalBlending,
   });
 }
 
 /**
  * Custom ShaderMaterial for the oversized Cormorant Garamond italic serif words
- * in muted mint (#7fd6a4, ~70% opacity) drifting in a slow tilted spiral during 10–16 s.
+ * in muted mint (#7fd6a4, ~72% opacity) drifting as clean, crisp tilted rows
+ * inside the bloom during 10–16 s (matching the editorial reference look).
  */
 export function createCloseupSerifMaterial(serifAtlas: THREE.Texture): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
@@ -382,10 +393,10 @@ export function createCloseupSerifMaterial(serifAtlas: THREE.Texture): THREE.Sha
       uniform float uTime;
       uniform float uCloseupAlpha;
 
-      attribute vec3 aBasePos;
+      attribute vec3 aBasePos; // x=rowOffsetX, y=rowY, z=depthLayer
       attribute vec4 aUvRect;
-      attribute vec4 aSpiral; // x=tiltZ, y=tiltY, z=scale, w=aspect
-      attribute vec2 aDrift;  // x=driftSpeed, y=phaseOffset
+      attribute vec4 aSpiral;  // x=tiltZ, y=rowIdx, z=scale, w=aspect
+      attribute vec2 aDrift;   // x=driftSpeed, y=phaseOffset
 
       varying vec2 vAtlasUv;
       varying float vAlpha;
@@ -397,44 +408,40 @@ export function createCloseupSerifMaterial(serifAtlas: THREE.Texture): THREE.Sha
         float driftSpeed = aDrift.x;
         float phase = aDrift.y;
 
-        // Slow tilted spiral rotation & gentle drift during 10-16s
+        // Place structured editorial rows cleanly in camera-aligned 3D space
+        // so rows glide smoothly in a tilted spiral without overlapping into mush
         float localT = max(0.0, uTime - 10.0);
-        float spin = localT * (0.22 + driftSpeed * 0.28);
-        float cSpin = cos(spin);
-        float sSpin = sin(spin);
+        float slideX = sin(localT * 0.35 + phase * 3.14159) * 0.35 + (localT - 3.0) * driftSpeed;
+        float slideY = (localT - 2.6) * 0.14;
 
-        vec3 p = aBasePos;
-        vec2 rotatedXZ = vec2(
-          p.x * cSpin - p.z * sSpin,
-          p.x * sSpin + p.z * cSpin
+        float angle = tiltZ + sin(localT * 0.25) * 0.06;
+        float ca = cos(angle);
+        float sa = sin(angle);
+
+        vec2 localPlane = vec2(aBasePos.x + slideX, aBasePos.y + slideY);
+        vec2 rotatedPlane = vec2(
+          localPlane.x * ca - localPlane.y * sa,
+          localPlane.x * sa + localPlane.y * ca
         );
-        p.x = rotatedXZ.x;
-        p.z = rotatedXZ.y;
-        p.y += sin(localT * 0.42 + phase * 6.2831) * 0.22 - localT * 0.07;
 
-        // Camera-facing with deliberate editorial Z-tilt so lines drift obliquely across frame edges
-        vec3 camRight = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
-        vec3 camUp = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
+        vec2 quadOffset = vec2(position.x * scale * aspect, position.y * scale);
+        vec2 rotatedQuad = vec2(
+          quadOffset.x * ca - quadOffset.y * sa,
+          quadOffset.x * sa + quadOffset.y * ca
+        );
 
-        float cz = cos(tiltZ + sin(localT * 0.28 + phase * 4.0) * 0.06);
-        float sz = sin(tiltZ + sin(localT * 0.28 + phase * 4.0) * 0.06);
-        vec3 tiltedRight = camRight * cz + camUp * sz;
-        vec3 tiltedUp = -camRight * sz + camUp * cz;
+        // Position in view space right in front of the dark crimson interior petals
+        vec3 viewPos = vec3(
+          rotatedPlane.x + rotatedQuad.x,
+          rotatedPlane.y + rotatedQuad.y,
+          -aBasePos.z
+        );
 
-        vec3 worldPos = p
-          + tiltedRight * (position.x * scale * aspect)
-          + tiltedUp * (position.y * scale);
-
-        vec4 mvPos = viewMatrix * vec4(worldPos, 1.0);
-        gl_Position = projectionMatrix * mvPos;
+        gl_Position = projectionMatrix * vec4(viewPos, 1.0);
         vAtlasUv = aUvRect.xy + uv * aUvRect.zw;
 
-        // Crisp depth window so only 3-5 graceful phrases sit in clear focus at once
-        float dist = -mvPos.z;
-        float nearFade = smoothstep(0.55, 1.15, dist);
-        float farFade = 1.0 - smoothstep(2.15, 3.25, dist);
-        float wave = 0.8 + 0.2 * sin(localT * 0.8 + phase * 6.2831);
-        vAlpha = uCloseupAlpha * nearFade * farFade * wave * 0.72;
+        float shimmer = 0.85 + 0.15 * sin(localT * 0.9 + phase * 6.2831);
+        vAlpha = uCloseupAlpha * shimmer * 0.74;
       }
     `,
     fragmentShader: /* glsl */ `
@@ -447,7 +454,7 @@ export function createCloseupSerifMaterial(serifAtlas: THREE.Texture): THREE.Sha
         vec4 texel = texture2D(uAtlas, vAtlasUv);
         float a = texel.a * vAlpha;
         if (a <= 0.015) discard;
-        // Muted mint #7fd6a4 at ~70% opacity
+        // Muted mint #7fd6a4 at ~72% opacity
         vec3 mutedMint = vec3(0.498, 0.839, 0.643);
         gl_FragColor = vec4(mutedMint * texel.rgb, a);
       }
