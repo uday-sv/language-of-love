@@ -93,7 +93,16 @@ npm run lint    # Run TypeScript type checks
 
 ---
 
-## 📁 Project Structure
+## 📁 Project Structure & Folder Guides
+
+Each folder inside `src/` has its own simple `README.md` explaining every file inside it:
+
+| Folder | What's Inside | Guide |
+| :--- | :--- | :--- |
+| `src/` | App entry point, main layout shell & global styles | [src/README.md](./src/README.md) |
+| `src/data/` | 117 languages expanded into 22,186 phrases + tests | [src/data/README.md](./src/data/README.md) |
+| `src/components/` | HUD counters, closing quote, progress bar & live code terminal | [src/components/README.md](./src/components/README.md) |
+| `src/scene/` | Three.js engine, rose math, texture atlas, GLSL shaders & 25s timeline | [src/scene/README.md](./src/scene/README.md) |
 
 ```text
 ├── index.html                  # Fonts & page metadata
