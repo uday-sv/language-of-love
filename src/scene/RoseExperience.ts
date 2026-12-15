@@ -83,6 +83,8 @@ export class RoseExperience {
   private orbitActive = false;
   private hasInteracted = false;
   private paused = false;
+  private disperseAmount = 0;
+  private bloomScale = 1;
 
   // Aftersmooth damped camera state (eliminates sudden jumps across phase transitions)
   private camDampInitialized = false;
@@ -534,20 +536,26 @@ export class RoseExperience {
       u.uSwayTime.value = this.swayTime;
       u.uTouchDir.value.copy(this._touchDirSmooth);
       u.uTouchEnergy.value = this._touchEnergySmooth;
+      u.uDisperse.value = this.disperseAmount;
     }
 
     if (this.starMaterial) {
       this.starMaterial.uniforms.uTime.value = this.swayTime;
     }
 
+    const exitFade = 1 - Math.min(1, this.disperseAmount * 1.4);
     if (this.floatMaterial) {
       this.floatMaterial.uniforms.uTime.value = snapshot.time;
-      this.floatMaterial.uniforms.uMasterAlpha.value = snapshot.uFloatAlpha;
+      this.floatMaterial.uniforms.uMasterAlpha.value = snapshot.uFloatAlpha * exitFade;
     }
 
     if (this.closeupMaterial) {
       this.closeupMaterial.uniforms.uTime.value = snapshot.time;
-      this.closeupMaterial.uniforms.uCloseupAlpha.value = snapshot.uCloseupAlpha;
+      this.closeupMaterial.uniforms.uCloseupAlpha.value = snapshot.uCloseupAlpha * exitFade;
+    }
+
+    if (this.bloomPass) {
+      this.bloomPass.strength = 0.16 * this.bloomScale;
     }
 
     // Drive camera with exponential aftersmooth damping during the 0..25 s sequence
@@ -606,12 +614,25 @@ export class RoseExperience {
     this.orbitActive = true;
   }
 
+  public setDisperse(amount: number, bloomMultiplier = 1): void {
+    this.disperseAmount = Math.max(0, Math.min(1, amount));
+    this.bloomScale = Math.max(0.2, Math.min(1, bloomMultiplier));
+    if (this.roseMaterial) {
+      this.roseMaterial.uniforms.uDisperse.value = this.disperseAmount;
+    }
+    if (this.bloomPass) {
+      this.bloomPass.strength = 0.16 * this.bloomScale;
+    }
+  }
+
   public replay(): void {
     this.sequenceTime = 0;
     this.swayTime = 0;
     this.paused = false;
     this.orbitActive = false;
     this.hasInteracted = false;
+    this.disperseAmount = 0;
+    this.bloomScale = 1;
     this.camDampInitialized = false;
     this._touchEnergyTarget = 0;
     this._touchEnergySmooth = 0;

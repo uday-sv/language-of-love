@@ -19,6 +19,7 @@ export function createRoseShaderMaterial(atlasTexture: THREE.Texture): THREE.Sha
       uSwayTime: { value: 0 },
       uTouchDir: { value: new THREE.Vector2(0, 0) },
       uTouchEnergy: { value: 0 },
+      uDisperse: { value: 0 },
     },
     vertexShader: /* glsl */ `
       uniform float uBud;
@@ -30,6 +31,7 @@ export function createRoseShaderMaterial(atlasTexture: THREE.Texture): THREE.Sha
       uniform float uSwayTime;
       uniform vec2 uTouchDir;
       uniform float uTouchEnergy;
+      uniform float uDisperse;
 
       attribute vec3 aStartPos;
       attribute vec3 aBudPos;
@@ -150,6 +152,22 @@ export function createRoseShaderMaterial(atlasTexture: THREE.Texture): THREE.Sha
         worldCenter.x += uTouchDir.x * 0.16 * heightFactor * uTouchEnergy;
         worldCenter.z += uTouchDir.y * 0.14 * heightFactor * uTouchEnergy;
         worldCenter.y += touchWave * 0.04 * uTouchEnergy * heightFactor;
+
+        // Transition-only outward drift (reverse of horizontal streaming-in; strictly inactive when uDisperse == 0)
+        if (uDisperse > 0.0001) {
+          float dispD = clamp((uDisperse * 1.25 - delay * 0.32) / 0.72, 0.0, 1.0);
+          float dispEase = dispD * dispD * (3.0 - 2.0 * dispD);
+          vec3 driftTarget = vec3(
+            aStartPos.x * 1.12,
+            worldCenter.y + (seed - 0.5) * 1.4,
+            worldCenter.z + (fract(seed * 9.7) - 0.5) * 1.8
+          );
+          worldCenter = mix(worldCenter, driftTarget, dispEase);
+          rightVec = normalize(mix(rightVec, vec3(1.0, 0.0, 0.0), dispEase * 0.85));
+          upVec = normalize(mix(upVec, vec3(0.0, 1.0, 0.0), dispEase * 0.85));
+          stretchX *= 1.0 + dispEase * 3.6;
+          visibility *= 1.0 - smoothstep(0.18, 0.96, dispEase);
+        }
 
         float quadH = baseScale * scaleMul;
         float quadW = quadH * textAspect * stretchX;

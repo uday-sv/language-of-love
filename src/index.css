@@ -28,3 +28,133 @@
 .font-serif-editorial {
   font-family: "Cormorant Garamond", "Noto Sans", Georgia, serif;
 }
+
+/* Classy frosted-glass scene switch pill with 1px pink-to-mint gradient border */
+.scene-switch-pill {
+  position: relative;
+  isolation: isolate;
+  background: rgba(255, 255, 255, 0.06);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  box-shadow:
+    0 6px 22px rgba(255, 95, 168, 0.19),
+    0 2px 6px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  transition:
+    transform 160ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 220ms ease,
+    box-shadow 260ms ease,
+    opacity 220ms ease;
+}
+
+/* Crisp 1px gradient border from soft pink (#ff5fa8 / #ff9cc4) to mint (#4dffa6) */
+.scene-switch-pill::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  padding: 1px;
+  background: linear-gradient(125deg, rgba(255, 156, 196, 0.85) 0%, rgba(255, 95, 168, 0.72) 44%, rgba(77, 255, 166, 0.82) 100%);
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+.scene-switch-pill:hover:not(:disabled),
+.scene-switch-pill:focus-visible:not(:disabled) {
+  background: rgba(255, 255, 255, 0.1);
+  box-shadow:
+    0 10px 36px rgba(255, 95, 168, 0.34),
+    0 2px 10px rgba(0, 0, 0, 0.65),
+    inset 0 1px 0 rgba(255, 255, 255, 0.34);
+}
+
+.scene-switch-pill:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+/* Very slow, calm idle pulse ring */
+@keyframes calmPulseRing {
+  0%,
+  100% {
+    opacity: 0.16;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.42;
+    transform: scale(1.045, 1.12);
+  }
+}
+
+.scene-switch-pulse-ring {
+  position: absolute;
+  inset: -2px;
+  border-radius: 9999px;
+  border: 1px solid rgba(255, 156, 196, 0.42);
+  pointer-events: none;
+  animation: calmPulseRing 5.6s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+/* Slow luminous shimmer sweep on hover / focus */
+.scene-switch-shimmer {
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.scene-switch-shimmer::after {
+  content: "";
+  position: absolute;
+  top: -30%;
+  left: -75%;
+  width: 55%;
+  height: 160%;
+  background: linear-gradient(
+    110deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.04) 30%,
+    rgba(255, 214, 234, 0.24) 50%,
+    rgba(190, 255, 224, 0.16) 65%,
+    transparent 100%
+  );
+  transform: translateX(0) skewX(-18deg);
+  transition: transform 900ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.scene-switch-pill:hover:not(:disabled) .scene-switch-shimmer::after,
+.scene-switch-pill:focus-visible:not(:disabled) .scene-switch-shimmer::after {
+  transform: translateX(360%) skewX(-18deg);
+}
+
+/* Soft radial transition veil */
+.scene-transition-veil {
+  background: radial-gradient(
+    circle at 50% 48%,
+    rgba(18, 9, 28, 0.84) 0%,
+    rgba(4, 3, 10, 0.98) 72%
+  );
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scene-switch-pulse-ring {
+    animation: none;
+    opacity: 0.2;
+  }
+  .scene-switch-shimmer::after {
+    transition: none;
+    display: none;
+  }
+  .scene-switch-pill {
+    transition: opacity 150ms ease;
+  }
+}
+

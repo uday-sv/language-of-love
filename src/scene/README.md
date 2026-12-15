@@ -11,8 +11,13 @@ This folder is the heart of the project. It generates the 3D flower shape, paint
 | `textAtlas.ts` | Waits for multi-script Google Fonts (`document.fonts.ready`), then draws all language phrases once onto crisp transparent Canvas texture atlases (`4096×4096` on GPU, `2048×2048` on software WebGL) and returns tight UV rectangles so no text is stretched or clipped. |
 | `shaders.ts` | Custom GLSL vertex & fragment shaders for: (1) the single 22,186-sprite rose mesh (streaming motion-blur streaks → closed bud → outer-first petal bloom → gentle sway & touch breeze), (2) twinkling stars, (3) floating bud words, and (4) close-up muted-mint editorial rows. |
 | `timeline.ts` | Pure, stateless 25-second master clock (`evaluateTimeline`). Computes counters, timer text (`00:00`–`00:25`), phase states (`bud`, `stem`, `bloom`, `quote`), bloom/stem progress, and camera position/target/roll for every timestamp `t`. |
-| `flowerGeometry.test.ts` | Unit tests checking sprite counts sum to 22,186, bloom opens wider than bud, and positions stay finite. |
-| `timeline.test.ts` | Unit tests checking timeline counters, phase transitions, and timer formatting across `0–25s`. |
+| `SceneManager.ts` | Manages switching cleanly between `RoseExperience` and `LilyBouquetExperience` with a smooth 1.6s disperse + radial-veil transition and disposes the inactive scene completely. |
+| `LilyBouquetExperience.ts` | Pure-GPU 3D sculpted Lily Bouquet controller (8 parametric six-petal Oriental lilies, 11 curved stems, 20 lanceolate leaves, glowing stamens, floating code-pollen, and smooth damped drag-tilt). |
+| `lilyGeometry.ts` | Pure parametric 3D geometry & bouquet composition for the Lily Bouquet (curved stems, sculpted petals, lanceolate leaves, and bounding bounds). |
+| `lilyShaders.ts` | Custom GLSL shaders for silky Fresnel-lit 3D lily petals (morphing from closed teardrop buds to recurved blooms with subtle etched code-glyph veins), curved stems, leaves, stamens, and floating code-pollen. |
+| `lilyGlyphAtlas.ts` | Generates the 4×4 monospace glyph CanvasTexture used for floating code-pollen and subtle petal glyph shimmer. |
+| `lilyTimeline.ts` | Pure, stateless 8-second master timeline for the Lily Bouquet (`stems`, `leaves`, `buds`, `bloom`, staggered bloom openings, and closing caption). |
+| `*.test.ts` | Unit tests covering rose geometry/timeline and lily geometry/timeline pure logic. |
 
 ## Key Technical Rules (Good to Know Before Editing)
 

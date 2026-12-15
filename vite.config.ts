@@ -6,6 +6,8 @@ import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
   return {
+    // Relative asset paths work seamlessly on GitHub Pages subpaths (/<repo>/) and root domains
+    base: './',
     plugins: [
       react(),
       tailwindcss(),

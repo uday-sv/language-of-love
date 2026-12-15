@@ -1,10 +1,13 @@
 import { useMemo, useState } from 'react';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { LANGUAGES } from '../data/languageData';
+import type { SceneId } from '../scene/SceneManager';
 
-type EditorTab = 'languageData.json' | 'petalCoordinates.js' | 'wordShaders.js';
+type RoseTab = 'languageData.json' | 'petalCoordinates.js' | 'wordShaders.js';
+type LilyTab = 'lilyBouquet.ts' | 'lilyGeometry.ts' | 'lilyShaders.ts';
 
 interface TerminalPanelProps {
+  sceneId: SceneId;
   /** Current timeline progress 0..1 */
   progress: number;
   isComplete: boolean;
@@ -40,13 +43,51 @@ const SHADER_CODE_LINES = [
   '}',
 ];
 
+const LILY_BOUQUET_LINES = [
+  'const BLOOMS = [ // 8 sculpted Oriental lilies · 48 parametric 3D petals',
+  '  { id: "hero-front",  palette: "ivory-peach",  speckles: 1.0, scale: 1.06 },',
+  '  { id: "crown-top",   palette: "crimson-rose", speckles: 0.38, scale: 0.96 },',
+  '  { id: "left-mid",    palette: "stargazer",    speckles: 0.62, scale: 0.94 },',
+  '  { id: "upper-left",  palette: "champagne",    speckles: 0.34, scale: 0.86 },',
+  '  { id: "upper-right", palette: "bordeaux",     speckles: 0.34, scale: 0.88 },',
+  '  { id: "lower-left",  palette: "warm-amber",   speckles: 0.28, scale: 0.80 },',
+  '  { id: "lower-right", palette: "coral-ruby",   speckles: 0.30, scale: 0.84 },',
+  '  { id: "poised-bud",  palette: "blush-pearl",  speckles: 0.26, scale: 0.78 },',
+  '];',
+  '// 11 curved stems · 20 lanceolate leaves · 4,800 silk & pollen glyphs',
+];
+
+const LILY_GEOMETRY_LINES = [
+  'export function createLilyPetalGeometry(widthSegs = 16, lengthSegs = 26) {',
+  '  const belly = Math.pow(Math.sin(Math.pow(v, 0.78) * Math.PI), 0.86);',
+  '  const halfWidth = 0.255 * belly * tipSharpness * baseClaw;',
+  '  const cup = (1.0 - edgeAbs * edgeAbs) * 0.055 * Math.sin(v * Math.PI);',
+  '  const midrib = Math.exp(-Math.pow(cx * 6.5, 2.0)) * 0.018;',
+  '  pos.setXYZ(i, cx * halfWidth, v, cup + midrib + subtleRuffle);',
+  '}',
+  '// Pure-GPU 3D geometry · zero per-frame CPU readbacks · 60fps mobile',
+];
+
+const LILY_SHADER_LINES = [
+  'uniform float uBudScale, uOpen, uTime, uSwayStrength, uShimmerStrength;',
+  'vec3 deformPetal(vec3 p, float v, float openAmt, float scaleAmt) {',
+  '  float bendZ = mix(budCup, openArch, openAmt); // teardrop bud -> recurved lily',
+  '  float basePitch = mix(0.16, 0.90 + uInnerBoost * 0.15, openAmt);',
+  '  float fresnel = pow(1.0 - abs(dot(N, V)), 2.15); // luminous silk rim',
+  '  float glyphMask = glyphInk * (0.07 + 0.19 * fresnel) * glyphPulse;',
+  '  gl_FragColor = vec4(lit + uRimColor * (fresnel + glyphMask), alpha);',
+  '}',
+];
+
 export function TerminalPanel({
+  sceneId,
   progress,
   isComplete,
   collapsed,
   onToggleCollapse,
 }: TerminalPanelProps) {
-  const [activeTab, setActiveTab] = useState<EditorTab>('languageData.json');
+  const [roseTab, setRoseTab] = useState<RoseTab>('languageData.json');
+  const [lilyTab, setLilyTab] = useState<LilyTab>('lilyBouquet.ts');
 
   // Precompute all 121 formatted JSON lines once
   const jsonLines = useMemo(() => {
@@ -79,34 +120,54 @@ export function TerminalPanel({
     return lines;
   }, []);
 
-  // Compute how far the live auto-typer has progressed along the 121 lines
+  // Compute how far the live auto-typer has progressed along the 121 lines (rose) or 12 lines (lily)
   const clampedP = Math.max(0, Math.min(1, progress));
   const totalLines = jsonLines.length;
-  // Smooth ease so lines type steadily across 0..25s, completing cleanly right at 25s
-  const continuousLine = isComplete
-    ? totalLines
-    : 1 + clampedP * (totalLines - 1);
+  const continuousLine = isComplete ? totalLines : 1 + clampedP * (totalLines - 1);
   const currentLineCount = Math.max(2, Math.min(totalLines, Math.floor(continuousLine)));
   const partialFrac = isComplete ? 1 : continuousLine - Math.floor(continuousLine);
 
-  // Show a crisp 8-line sliding window following the typing caret
   const windowSize = 8;
   const startIdx = Math.max(0, currentLineCount - windowSize);
   const visibleJsonLines = jsonLines.slice(startIdx, currentLineCount);
 
+  // Lily Bouquet auto-typer window
+  const lilyTotal = LILY_BOUQUET_LINES.length;
+  const lilyCont = isComplete ? lilyTotal : 1 + clampedP * (lilyTotal - 1);
+  const lilyLineCount = Math.max(2, Math.min(lilyTotal, Math.floor(lilyCont)));
+  const lilyStartIdx = Math.max(0, lilyLineCount - windowSize);
+  const visibleLilyLines = LILY_BOUQUET_LINES.slice(lilyStartIdx, lilyLineCount);
+
+  const activeTab = sceneId === 'rose' ? roseTab : lilyTab;
+  const tabList: readonly string[] =
+    sceneId === 'rose'
+      ? (['languageData.json', 'petalCoordinates.js', 'wordShaders.js'] as const)
+      : (['lilyBouquet.ts', 'lilyGeometry.ts', 'lilyShaders.ts'] as const);
+
   const activeLineNo =
-    activeTab === 'languageData.json'
-      ? currentLineCount
-      : activeTab === 'petalCoordinates.js'
-        ? PETAL_CODE_LINES.length
-        : SHADER_CODE_LINES.length;
+    sceneId === 'rose'
+      ? roseTab === 'languageData.json'
+        ? currentLineCount
+        : roseTab === 'petalCoordinates.js'
+          ? PETAL_CODE_LINES.length
+          : SHADER_CODE_LINES.length
+      : lilyTab === 'lilyBouquet.ts'
+        ? lilyLineCount
+        : lilyTab === 'lilyGeometry.ts'
+          ? LILY_GEOMETRY_LINES.length
+          : LILY_SHADER_LINES.length;
 
   const activeColNo =
     activeTab === 'languageData.json'
       ? Math.max(1, Math.round(partialFrac * 44) + 2)
       : 28;
 
-  const fileLanguageLabel = activeTab === 'languageData.json' ? 'JSON' : 'JavaScript';
+  const fileLanguageLabel =
+    activeTab === 'languageData.json'
+      ? 'JSON'
+      : activeTab.endsWith('.ts')
+        ? 'TypeScript'
+        : 'JavaScript';
 
   return (
     <section
@@ -116,36 +177,40 @@ export function TerminalPanel({
       {/* Tab bar + collapse toggle */}
       <div className="flex items-center justify-between border-b border-white/[0.07] bg-[#0b0a17] px-2 sm:px-4">
         <div className="flex items-center overflow-x-auto" role="tablist" aria-label="Source files">
-          {(['languageData.json', 'petalCoordinates.js', 'wordShaders.js'] as const).map(
-            (tab) => {
-              const selected = activeTab === tab;
-              return (
-                <button
-                  key={tab}
-                  type="button"
-                  role="tab"
-                  aria-selected={selected}
-                  onClick={() => {
-                    setActiveTab(tab);
-                    if (collapsed) onToggleCollapse();
-                  }}
-                  className={`font-mono-timer relative px-3 py-2 text-[11px] whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#ff5fa8] sm:text-[12px] ${
-                    selected
-                      ? 'bg-[#080712] text-white/95'
-                      : 'text-white/45 hover:text-white/75'
-                  }`}
-                >
-                  {tab}
-                  {selected && (
-                    <span
-                      className="absolute inset-x-0 top-0 h-[1.5px] bg-[#ff5fa8]"
-                      aria-hidden="true"
-                    />
-                  )}
-                </button>
-              );
-            },
-          )}
+          {tabList.map((tab) => {
+            const selected = activeTab === tab;
+            return (
+              <button
+                key={tab}
+                type="button"
+                role="tab"
+                aria-selected={selected}
+                onClick={() => {
+                  if (sceneId === 'rose') {
+                    setRoseTab(tab as RoseTab);
+                  } else {
+                    setLilyTab(tab as LilyTab);
+                  }
+                  if (collapsed) onToggleCollapse();
+                }}
+                className={`font-mono-timer relative px-3 py-2 text-[11px] whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#ff5fa8] sm:text-[12px] ${
+                  selected
+                    ? 'bg-[#080712] text-white/95'
+                    : 'text-white/45 hover:text-white/75'
+                }`}
+              >
+                {tab}
+                {selected && (
+                  <span
+                    className={`absolute inset-x-0 top-0 h-[1.5px] ${
+                      sceneId === 'rose' ? 'bg-[#ff5fa8]' : 'bg-[#7ddc4a]'
+                    }`}
+                    aria-hidden="true"
+                  />
+                )}
+              </button>
+            );
+          })}
         </div>
 
         <button
@@ -167,7 +232,83 @@ export function TerminalPanel({
       {/* Collapsible code viewport */}
       {!collapsed && (
         <div className="font-mono-timer h-[142px] overflow-hidden px-3 py-2 text-[10.5px] leading-[1.55] sm:h-[156px] sm:px-5 sm:text-[11.5px]">
-          {activeTab === 'languageData.json' && (
+          {sceneId === 'lily' && lilyTab === 'lilyBouquet.ts' && (
+            <div className="flex flex-col">
+              {visibleLilyLines.map((line, idx) => {
+                const lineNo = lilyStartIdx + idx + 1;
+                const isLast = idx === visibleLilyLines.length - 1 && !isComplete;
+                return (
+                  <div key={lineNo} className="flex items-baseline gap-3 whitespace-nowrap">
+                    <span className="w-7 shrink-0 text-right text-white/25 tabular-nums">
+                      {lineNo}
+                    </span>
+                    <span
+                      className={`truncate ${
+                        line.trim().startsWith('//')
+                          ? 'text-[#7ddc4a]/85'
+                          : line.includes('const ')
+                            ? 'text-[#ff9cc4]/90'
+                            : 'text-[#e8e3f5]/85'
+                      }`}
+                    >
+                      {line}
+                      {isLast && (
+                        <span className="ml-0.5 inline-block h-[11px] w-[5px] translate-y-[1px] bg-[#7ddc4a]" />
+                      )}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {sceneId === 'lily' && lilyTab === 'lilyGeometry.ts' && (
+            <div className="flex flex-col">
+              {LILY_GEOMETRY_LINES.slice(0, 8).map((line, idx) => (
+                <div key={idx} className="flex items-baseline gap-3 whitespace-nowrap">
+                  <span className="w-7 shrink-0 text-right text-white/25 tabular-nums">
+                    {idx + 1}
+                  </span>
+                  <span
+                    className={`truncate ${
+                      line.trim().startsWith('//')
+                        ? 'text-[#7ddc4a]/80'
+                        : line.includes('const ') || line.includes('export ')
+                          ? 'text-[#ff9cc4]/90'
+                          : 'text-white/78'
+                    }`}
+                  >
+                    {line}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {sceneId === 'lily' && lilyTab === 'lilyShaders.ts' && (
+            <div className="flex flex-col">
+              {LILY_SHADER_LINES.slice(0, 8).map((line, idx) => (
+                <div key={idx} className="flex items-baseline gap-3 whitespace-nowrap">
+                  <span className="w-7 shrink-0 text-right text-white/25 tabular-nums">
+                    {idx + 1}
+                  </span>
+                  <span
+                    className={`truncate ${
+                      line.includes('uniform') || line.includes('attribute')
+                        ? 'text-[#80c8ff]/90'
+                        : line.includes('gl_Position') || line.includes('void main')
+                          ? 'text-[#ff9cc4]/90'
+                          : 'text-[#6ef0b4]/85'
+                    }`}
+                  >
+                    {line}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {sceneId === 'rose' && roseTab === 'languageData.json' && (
             <div className="flex flex-col">
               {visibleJsonLines.map((line, i) => {
                 const isLastVisible = i === visibleJsonLines.length - 1;
