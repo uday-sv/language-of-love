@@ -1,0 +1,6 @@
+{
+  "name": "Language of Love",
+  "description": "A cinematic 3D rose sculpted entirely from 22,186 glowing instances of 'I love you' written in 117 languages.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
