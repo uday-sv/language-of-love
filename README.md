@@ -2,7 +2,7 @@
 
 # 🌹 Language of Love
 
-### *22,186 ways to say "I love you" — sculpted into one living 3D rose.*
+### *22,186 ways to say "I love you" — plus five living 3D worlds inside one dark studio canvas.*
 
 <p>
   <a href="https://language-of-love-3d.ai.studio">
@@ -11,9 +11,9 @@
 </p>
 
 <p>
+  <img src="https://img.shields.io/badge/Themes-5_3D_Worlds-ff5fa8?style=flat-square&labelColor=0b0a14" alt="5 Themes" />
   <img src="https://img.shields.io/badge/Languages-117-4dffa6?style=flat-square&labelColor=0b0a14" alt="117 Languages" />
-  <img src="https://img.shields.io/badge/Text_Sprites-22%2C186-ff5fa8?style=flat-square&labelColor=0b0a14" alt="22,186 Sprites" />
-  <img src="https://img.shields.io/badge/Draw_Calls-1_InstancedMesh-ff9cc4?style=flat-square&labelColor=0b0a14" alt="Single Draw Call" />
+  <img src="https://img.shields.io/badge/Text_Sprites-22%2C186-ff9cc4?style=flat-square&labelColor=0b0a14" alt="22,186 Sprites" />
   <img src="https://img.shields.io/badge/Three.js-WebGL-2fd18a?style=flat-square&labelColor=0b0a14" alt="Three.js" />
   <img src="https://img.shields.io/badge/React_19-TypeScript-61dafb?style=flat-square&labelColor=0b0a14" alt="React + TypeScript" />
 </p>
@@ -30,21 +30,33 @@
 
 **Language of Love** is a full-screen 3D web experience built with **Three.js**, **React**, and **TypeScript**.
 
-When the page opens, thousands of *"I love you"* phrases written in **117 languages** stream across a starry night sky and weave themselves into a glowing 3D rose. It plays a smooth **25-second cinematic animation**, and once the rose finishes blooming, you can drag, pinch, and spin it around in 3D.
+When the page opens, thousands of *"I love you"* phrases written in **117 languages** stream across a starry night sky and weave themselves into a glowing 3D rose. From the top-right pill button, you can also switch smoothly between **five different 3D scenes** — each with its own music-free choreography, interactive camera, and live-typing code panel.
+
+---
+
+## 🎨 Five Interactive 3D Themes
+
+| Theme | Duration | What Unfolds | Closing Quote |
+| :--- | :---: | :--- | :--- |
+| 🌹 **Language of Love** | `25s` | 22,186 phrases in 117 languages stream into a crimson-pink rose, green stem, leaves & sepals, then fly through the bloom. | *"Love has no language, yet every language knows how to express it."* |
+| 🪷 **Lily Bouquet** | `8s` | 8 sculpted Oriental lilies unfurl on 11 curved stems alongside 20 leaves and 4,800 glowing code glyphs. | *"Who needs flowers when you can code them?"* |
+| 🌸 **Sakura Moon** | `10s` | A gnarled bonsai cherry bough arcs across a luminous full moon with 120 notched blossoms and 1,500 drifting wind petals. | *"Even the briefest bloom leaves spring in the air."* |
+| 🌌 **Spiral Cosmos** | `12s` | 18,000 stars and 1,600 nebula clouds ignite from a golden core into 5 spinning logarithmic spiral arms. | *"Every atom in you was forged inside a star."* |
+| ✨ **Firefly Lotus** | `10s` | Concentric ripples wake a glowing 24-petal pond lotus while 420 warm amber and mint fireflies rise into the night. | *"Still water holds the quietest light."* |
 
 ---
 
 ## 🌟 Highlights
 
 - **117 Languages, Native Scripts** — From English, Hindi, Bengali, Arabic, Japanese, and Korean to Quechua, Māori, Georgian, Amharic, and Scottish Gaelic.
-- **22,186 Words in One Draw Call** — Every single phrase is rendered inside one `THREE.InstancedMesh` with custom GLSL shaders for silky-smooth performance on mobile and desktop.
-- **Cinematic 25-Second Sequence** — Automated camera choreography with smooth damping, soft bloom, and a live phase progress bar.
-- **Interactive Touch & Orbit** — After the 25-second show finishes, drag to orbit, pinch to zoom, and feel the petals sway gently with your touch.
-- **Live Code Terminal** — A collapsible editor panel at the bottom types through all 117 languages in real time and lets you inspect the petal coordinates and shader logic.
+- **Smooth Scene Switching** — Switching themes disperses the active 3D scene into a soft radial veil while the code terminal decodes smoothly into the new theme's source tabs.
+- **One-Draw-Call Performance** — Uses `THREE.InstancedMesh` and custom GLSL shaders so every scene runs silky-smooth on both phones and desktops.
+- **Interactive Touch & Orbit** — Once a sequence finishes, drag, pinch, or tilt to explore the scene in 3D, or hit **Replay** to watch it unfold again.
+- **Live Code Terminal** — A collapsible editor panel at the bottom types along with the active scene and lets you peek at its geometry and shader code.
 
 ---
 
-## 🎬 The 25-Second Story
+## 🎬 The 25-Second Rose Story
 
 | Time | Phase | What Happens |
 | :--- | :--- | :--- |
@@ -54,20 +66,6 @@ When the page opens, thousands of *"I love you"* phrases written in **117 langua
 | `00:10 – 00:17` | **Fly-Through** | The camera glides through the rose heart past oversized serif words drifting in rows. |
 | `00:17 – 00:25` | **Quote** | Wide orbit revealing the full rose and stem as the closing quote fades in. |
 | `00:25+` | **Explore** | Free touch/mouse orbit unlocks, and a **Replay** button lets you watch again anytime. |
-
----
-
-## 🌸 How the Rose Is Built
-
-Every sprite has an exact home on the procedural 3D flower:
-
-| Part | Sprites | Share | Color Palette |
-| :--- | :---: | :---: | :--- |
-| **Petals & Heart** (33 petals across 5 golden-angle layers) | `16,640` | `75%` | Deep crimson → hot pink `#ff5fa8` → blush rim |
-| **Curved Stem** (Catmull-Rom tube) | `2,662` | `12%` | Glowing mint `#2fd18a` → `#4dffa6` |
-| **3 Veined Leaves** (margins, midrib & pinnate veins) | `1,775` | `8%` | Glowing mint `#4dffa6` |
-| **5 Calyx Sepals** | `1,109` | `5%` | Soft emerald mint |
-| **Total** | **`22,186`** | **`100%`** | |
 
 ---
 
@@ -93,33 +91,33 @@ npm run lint    # Run TypeScript type checks
 
 ---
 
-## 📁 Project Structure & Folder Guides
+## 📁 Clean Project Map
 
-Each folder inside `src/` has its own simple `README.md` explaining every file inside it:
+Every folder in this repository includes a short, plain-English `README.md` explaining what lives inside:
+
+```text
+├── .github/workflows/    # Auto-deploys the app to GitHub Pages
+├── index.html            # Page title, dark backdrop & global script fonts
+├── src/
+│   ├── App.tsx           # Main studio frame & canvas setup
+│   ├── data/             # 117 "I love you" translations (22,186 sprites)
+│   ├── components/       # HUD counters, theme picker & live code terminal
+│   └── scene/            # Scene switcher + 5 tidy theme folders
+│       ├── shared/       # Shared math, WebGL & stem helpers
+│       ├── rose/         # Theme 1 — Language of Love (3D word rose)
+│       ├── lily/         # Theme 2 — Lily Bouquet
+│       ├── sakura/       # Theme 3 — Sakura Moon
+│       ├── galaxy/       # Theme 4 — Spiral Cosmos
+│       └── fireflies/    # Theme 5 — Firefly Lotus
+```
 
 | Folder | What's Inside | Guide |
 | :--- | :--- | :--- |
-| `src/` | App entry point, main layout shell & global styles | [src/README.md](./src/README.md) |
-| `src/data/` | 117 languages expanded into 22,186 phrases + tests | [src/data/README.md](./src/data/README.md) |
-| `src/components/` | HUD counters, closing quote, progress bar & live code terminal | [src/components/README.md](./src/components/README.md) |
-| `src/scene/` | Three.js engine, rose math, texture atlas, GLSL shaders & 25s timeline | [src/scene/README.md](./src/scene/README.md) |
-
-```text
-├── index.html                  # Fonts & page metadata
-├── src/
-│   ├── App.tsx                 # Main layout & canvas wiring
-│   ├── components/
-│   │   ├── HudOverlay.tsx      # Counters, progress bar, quote & replay
-│   │   └── TerminalPanel.tsx   # Collapsible live-typing code panel
-│   ├── data/
-│   │   └── languageData.ts     # 117 languages expanded to 22,186 phrases
-│   └── scene/
-│       ├── flowerGeometry.ts   # Procedural rose bud, petals, stem & leaves
-│       ├── textAtlas.ts        # Dynamic canvas texture atlases
-│       ├── shaders.ts          # Custom GLSL vertex & fragment shaders
-│       ├── timeline.ts         # 25-second camera & bloom choreography
-│       └── RoseExperience.ts   # Three.js engine, bloom & touch controls
-```
+| `.github/` | GitHub configuration and Pages deployment setup | [.github/README.md](./.github/README.md) |
+| `src/` | App shell, layout, and global styles | [src/README.md](./src/README.md) |
+| `src/data/` | 117 languages expanded into 22,186 phrases | [src/data/README.md](./src/data/README.md) |
+| `src/components/` | HUD overlay, theme dropdown & live code terminal | [src/components/README.md](./src/components/README.md) |
+| `src/scene/` | Scene manager, theme registry & all five 3D worlds | [src/scene/README.md](./src/scene/README.md) |
 
 ---
 

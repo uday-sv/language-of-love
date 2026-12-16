@@ -7,7 +7,7 @@ import {
   formatTimer,
   evaluateTimeline,
 } from './timeline';
-import { TOTAL_SENTENCES, LANGUAGE_COUNT } from '../data/languageData';
+import { TOTAL_SENTENCES, LANGUAGE_COUNT } from '../../data/languageData';
 
 test('sentence counter eases out to ~12,000 at 2s and reaches 22,186 by 10s', () => {
   assert.equal(computeSentenceCount(0), 0);

@@ -1,4 +1,4 @@
-import { clamp01, smoothstep, smootherstep } from './timeline';
+import { clamp01, smoothstep, smootherstep } from '../shared/math';
 
 export const GALAXY_DURATION = 12;
 export const GALAXY_TOTAL_STARS = 18000;

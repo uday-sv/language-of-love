@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createSeededRng } from './flowerGeometry';
+import { createSeededRng } from '../shared/math';
 import { SAKURA_DRIFT_COUNT, SAKURA_TOTAL_BLOSSOMS } from './sakuraTimeline';
 
 export interface SakuraBranchSpec {

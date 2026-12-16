@@ -1,16 +1,17 @@
-import { RoseExperience } from './RoseExperience';
+import { RoseExperience } from './rose/RoseExperience';
 import {
   LilyBouquetExperience,
   preloadLilyBouquetAssets,
-} from './LilyBouquetExperience';
-import { SakuraMoonExperience } from './SakuraMoonExperience';
-import { SpiralCosmosExperience } from './SpiralCosmosExperience';
-import { FireflyLotusExperience } from './FireflyLotusExperience';
-import type { TimelineSnapshot } from './timeline';
-import { easeInOutCubic, type LilyTimelineSnapshot } from './lilyTimeline';
-import type { SakuraTimelineSnapshot } from './sakuraTimeline';
-import type { GalaxyTimelineSnapshot } from './galaxyTimeline';
-import type { FireflyTimelineSnapshot } from './fireflyTimeline';
+} from './lily/LilyBouquetExperience';
+import { SakuraMoonExperience } from './sakura/SakuraMoonExperience';
+import { SpiralCosmosExperience } from './galaxy/SpiralCosmosExperience';
+import { FireflyLotusExperience } from './fireflies/FireflyLotusExperience';
+import type { TimelineSnapshot } from './rose/timeline';
+import type { LilyTimelineSnapshot } from './lily/lilyTimeline';
+import type { SakuraTimelineSnapshot } from './sakura/sakuraTimeline';
+import type { GalaxyTimelineSnapshot } from './galaxy/galaxyTimeline';
+import type { FireflyTimelineSnapshot } from './fireflies/fireflyTimeline';
+import { easeInOutCubic } from './shared/math';
 import type { SceneId } from './themeRegistry';
 
 export type { SceneId } from './themeRegistry';

@@ -1,4 +1,7 @@
-import { LANGUAGE_COUNT, TOTAL_SENTENCES } from '../data/languageData';
+import { LANGUAGE_COUNT, TOTAL_SENTENCES } from '../../data/languageData';
+import { clamp01, lerp, smootherstep, smoothstep } from '../shared/math';
+
+export { clamp01, lerp, smootherstep, smoothstep };
 
 export const SEQUENCE_DURATION = 25;
 
@@ -42,23 +45,6 @@ export interface TimelineSnapshot {
   camera: CameraKeyframeState;
 }
 
-export function clamp01(v: number): number {
-  return v < 0 ? 0 : v > 1 ? 1 : v;
-}
-
-export function smoothstep(edge0: number, edge1: number, x: number): number {
-  const t = clamp01((x - edge0) / (edge1 - edge0));
-  return t * t * (3 - 2 * t);
-}
-
-export function smootherstep(edge0: number, edge1: number, x: number): number {
-  const t = clamp01((x - edge0) / (edge1 - edge0));
-  return t * t * t * (t * (t * 6 - 15) + 10);
-}
-
-export function lerp(a: number, b: number, t: number): number {
-  return a + (b - a) * t;
-}
 
 export function lerpVec3(
   a: readonly [number, number, number],

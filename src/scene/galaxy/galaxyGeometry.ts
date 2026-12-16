@@ -1,4 +1,4 @@
-import { createSeededRng } from './flowerGeometry';
+import { createSeededRng } from '../shared/math';
 import { GALAXY_SPIRAL_ARMS, GALAXY_TOTAL_STARS } from './galaxyTimeline';
 
 export const GALAXY_MAX_RADIUS = 5.4;

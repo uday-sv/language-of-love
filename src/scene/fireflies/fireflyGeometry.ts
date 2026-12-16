@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createSeededRng } from './flowerGeometry';
+import { createSeededRng } from '../shared/math';
 import { FIREFLY_TOTAL_COUNT } from './fireflyTimeline';
 
 export interface LotusTierSpec {

@@ -1,4 +1,4 @@
-import { clamp01, smoothstep, smootherstep } from './timeline';
+import { clamp01, smoothstep, smootherstep } from '../shared/math';
 
 export const SAKURA_DURATION = 10;
 export const SAKURA_TOTAL_PETALS = 1500;

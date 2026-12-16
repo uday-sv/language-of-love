@@ -1,4 +1,4 @@
-import { clamp01, smoothstep, smootherstep } from './timeline';
+import { clamp01, smoothstep, smootherstep } from '../shared/math';
 
 export const FIREFLY_DURATION = 10;
 export const FIREFLY_TOTAL_COUNT = 420;

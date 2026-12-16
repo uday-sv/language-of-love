@@ -3,9 +3,12 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { createSeededRng } from './flowerGeometry';
-import { createStarfieldMaterial } from './shaders';
-import { createTaperedStemGeometry } from './lilyGeometry';
+import { createTaperedStemGeometry } from '../shared/stemGeometry';
+import {
+  addStarfieldToScene,
+  detectSoftwareWebGL,
+  scheduleAfterDraw,
+} from '../shared/webgl';
 import {
   SAKURA_DURATION,
   evaluateSakuraTimeline,
@@ -39,21 +42,6 @@ export interface SakuraMoonExperienceOptions {
 const MAX_TILT_YAW = (18 * Math.PI) / 180;
 const MAX_TILT_PITCH = (10 * Math.PI) / 180;
 const BASE_BLOOM_STRENGTH = 0.15;
-
-function detectSoftwareWebGL(): boolean {
-  try {
-    const probeCanvas = document.createElement('canvas');
-    const gl = probeCanvas.getContext('webgl2') || probeCanvas.getContext('webgl');
-    if (!gl) return true;
-    const ext = gl.getExtension('WEBGL_debug_renderer_info');
-    const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
-    const gpu = String(gl.getParameter(param) ?? '');
-    gl.getExtension('WEBGL_lose_context')?.loseContext();
-    return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
-  } catch {
-    return true;
-  }
-}
 
 export class SakuraMoonExperience {
   private readonly container: HTMLElement;
@@ -178,7 +166,11 @@ export class SakuraMoonExperience {
       this.disposables.push(composer);
     }
 
-    this.buildStarfield(scene);
+    this.starMaterial = addStarfieldToScene(
+      scene,
+      renderer.getPixelRatio(),
+      this.disposables,
+    );
 
     const dioramaGroup = new THREE.Group();
     dioramaGroup.position.set(0, 0.42, 0);
@@ -221,44 +213,6 @@ export class SakuraMoonExperience {
     const lookY = isPortrait ? -0.05 : 0.12;
     camera.position.set(0, lookY + 0.1, camZ);
     camera.lookAt(0, lookY, 0);
-  }
-
-  private buildStarfield(scene: THREE.Scene): void {
-    const starCount = 150;
-    const rng = createSeededRng(42077);
-    const positions = new Float32Array(starCount * 3);
-    const sizes = new Float32Array(starCount);
-    const phases = new Float32Array(starCount);
-    const speeds = new Float32Array(starCount);
-
-    for (let i = 0; i < starCount; i++) {
-      const u = rng();
-      const v = rng();
-      const theta = u * Math.PI * 2;
-      const phi = Math.acos(2 * v - 1);
-      const radius = 24 + rng() * 34;
-      positions[i * 3] = radius * Math.sin(phi) * Math.cos(theta);
-      positions[i * 3 + 1] = radius * Math.cos(phi);
-      positions[i * 3 + 2] = radius * Math.sin(phi) * Math.sin(theta);
-      sizes[i] = 2.2 + rng() * 2.5;
-      phases[i] = rng() * Math.PI * 2;
-      speeds[i] = 0.6 + rng() * 1.5;
-    }
-
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    geometry.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
-    geometry.setAttribute('aPhase', new THREE.BufferAttribute(phases, 1));
-    geometry.setAttribute('aSpeed', new THREE.BufferAttribute(speeds, 1));
-
-    const material = createStarfieldMaterial();
-    material.uniforms.uPixelRatio.value = this.renderer?.getPixelRatio() ?? 1;
-    this.starMaterial = material;
-
-    const points = new THREE.Points(geometry, material);
-    points.frustumCulled = false;
-    scene.add(points);
-    this.disposables.push(geometry, material);
   }
 
   private buildMoon(group: THREE.Group): void {
@@ -460,34 +414,17 @@ export class SakuraMoonExperience {
   private scheduleNextFrame(): void {
     if (this.disposed) return;
     if (this.isSoftwareGl && this.renderer) {
-      this.afterDraw(this.tick);
+      scheduleAfterDraw(
+        this.renderer,
+        () => this.disposed,
+        (id) => {
+          this.frameHandle = id;
+        },
+        this.tick,
+      );
     } else {
       this.frameHandle = window.requestAnimationFrame(this.tick);
     }
-  }
-
-  private afterDraw(cb: () => void): void {
-    const gl = this.renderer?.getContext() as WebGL2RenderingContext | null;
-    if (!gl || typeof gl.fenceSync !== 'function') {
-      this.frameHandle = window.setTimeout(cb, 80);
-      return;
-    }
-    const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
-    gl.flush();
-    const poll = () => {
-      if (this.disposed) {
-        if (sync) gl.deleteSync(sync);
-        return;
-      }
-      const status = sync ? gl.getSyncParameter(sync, gl.SYNC_STATUS) : gl.SIGNALED;
-      if (status === gl.UNSIGNALED) {
-        this.frameHandle = window.setTimeout(poll, 5);
-      } else {
-        if (sync) gl.deleteSync(sync);
-        this.frameHandle = window.setTimeout(cb, 80);
-      }
-    };
-    this.frameHandle = window.setTimeout(poll, 5);
   }
 
   private readonly handlePointerDown = (e: PointerEvent): void => {

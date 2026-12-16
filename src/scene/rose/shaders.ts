@@ -272,50 +272,7 @@ export function createRoseShaderMaterial(atlasTexture: THREE.Texture): THREE.Sha
   });
 }
 
-/**
- * Custom ShaderMaterial for ~150 faintly twinkling white star dots on #04030a.
- */
-export function createStarfieldMaterial(): THREE.ShaderMaterial {
-  return new THREE.ShaderMaterial({
-    uniforms: {
-      uTime: { value: 0 },
-      uPixelRatio: { value: 1 },
-    },
-    vertexShader: /* glsl */ `
-      uniform float uTime;
-      uniform float uPixelRatio;
-
-      attribute float aSize;
-      attribute float aPhase;
-      attribute float aSpeed;
-
-      varying float vTwinkle;
-
-      void main() {
-        vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
-        gl_Position = projectionMatrix * mvPosition;
-
-        float twinkle = 0.42 + 0.58 * (0.5 + 0.5 * sin(uTime * aSpeed + aPhase));
-        vTwinkle = twinkle;
-        gl_PointSize = clamp(aSize * uPixelRatio * (30.0 / max(8.0, -mvPosition.z)), 1.4, 4.4);
-      }
-    `,
-    fragmentShader: /* glsl */ `
-      varying float vTwinkle;
-
-      void main() {
-        vec2 c = gl_PointCoord - vec2(0.5);
-        float d = length(c);
-        if (d > 0.5) discard;
-        float soft = smoothstep(0.5, 0.04, d);
-        gl_FragColor = vec4(vec3(0.95, 0.96, 1.0), soft * vTwinkle * 0.72);
-      }
-    `,
-    transparent: true,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-  });
-}
+export { createStarfieldMaterial } from '../shared/webgl';
 
 /**
  * Custom ShaderMaterial for the ~40 larger foreground glowing words (pink & mint)

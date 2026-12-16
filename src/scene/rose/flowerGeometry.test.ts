@@ -6,7 +6,7 @@ import {
   generateCloseupSpiralWords,
   SPRITE_BUDGET,
 } from './flowerGeometry';
-import { TOTAL_SENTENCES } from '../data/languageData';
+import { TOTAL_SENTENCES } from '../../data/languageData';
 
 test('generates exact 22,186 sprites with requested organ proportions', () => {
   const rose = generateRoseInstances();

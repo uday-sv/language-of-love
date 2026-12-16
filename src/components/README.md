@@ -1,21 +1,13 @@
-# `src/components/` — UI Overlays & Code Terminal
+# `src/components/` — Screen Overlays & Code Terminal
 
-This folder contains the React UI components rendered around and on top of the 3D canvas. None of these files touch Three.js directly.
+This folder contains the UI pieces that sit on top of and below the 3D canvas.
 
 ## Files
 
 | File | What It Does |
 | :--- | :--- |
-| `HudOverlay.tsx` | Floating transparent overlay inside the 3D stage: top-left **sentences** (`0 / 22,186`) & **languages** (`0 / 117`) counters, top-right **Replay** button (appears at 25s), closing 2-line italic **quote** (fades in around 22s), quiet post-25s `"drag or pinch to orbit"` hint, and bottom **2px pink progress bar + phase legend + timer**. |
-| `TerminalPanel.tsx` | Collapsible VS Code / terminal-style bar docked at the bottom. Has 3 interactive tabs (`languageData.json`, `petalCoordinates.js`, `wordShaders.js`), auto-types through all 117 languages in sync with the 25-second timeline, and lets the user collapse or expand the panel. |
-
-## Important Design Notes
-
-- **Zero 60fps React Re-renders:** `HudOverlay.tsx` receives `refs` (`HudDomRefs`) from `App.tsx` so fast-changing values (counters, timer, progress bar, quote opacity) update directly in the DOM without re-rendering React every frame.
-- **No `backdrop-filter` over WebGL:** Overlays use translucent dark backgrounds instead of CSS blur so mobile GPUs stay fast and smooth.
-- **Responsive Resize:** Collapsing or expanding `TerminalPanel.tsx` automatically triggers the `ResizeObserver` inside `src/scene/RoseExperience.ts` so the 3D canvas refills the screen cleanly.
-
-## Quick Edit Guide
-
-- **Change the closing quote:** Edit the two `<span>` lines inside `HudOverlay.tsx` (`data-testid="closing-quote"`).
-- **Change the terminal tabs or preview code:** Edit `PETAL_CODE_LINES`, `SHADER_CODE_LINES`, or the tab list in `TerminalPanel.tsx`.
+| `HudOverlay.tsx` | Draws the top-left counters, top-right **Replay** button, closing quote, quiet drag hint, and bottom progress bar with phase dots and timer. |
+| `SceneSwitchButton.tsx` | The compact pill button in the top-right corner that opens a 5-theme menu (`Language of Love`, `Lily Bouquet`, `Sakura Moon`, `Spiral Cosmos`, `Firefly Lotus`). |
+| `TerminalPanel.tsx` | The collapsible code bar at the bottom. It types through lines in sync with whichever 3D theme is playing and smoothly decodes into the new theme's tabs when you switch. |
+| `terminalTransition.ts` | Small helper that creates the smooth character-by-character decode effect when switching themes in the terminal. |
+| `terminalTransition.test.ts` | Quick tests making sure the terminal decode effect stays smooth and lands cleanly on the real code text. |

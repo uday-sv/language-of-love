@@ -1,4 +1,12 @@
-import { clamp01, smoothstep, smootherstep } from './timeline';
+import {
+  clamp01,
+  easeInOutCubic,
+  easeOutBackSoft,
+  smootherstep,
+  smoothstep,
+} from '../shared/math';
+
+export { easeInOutCubic, easeOutBackSoft };
 
 export const LILY_DURATION = 8;
 export const LILY_TOTAL_BLOOMS = 8;
@@ -41,17 +49,6 @@ export interface LilyTimelineSnapshot {
   swayStrength: number; // 0..1 gentle organic breeze sway ramping in smoothly
 }
 
-export function easeInOutCubic(t: number): number {
-  const x = clamp01(t);
-  return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
-}
-
-export function easeOutBackSoft(t: number): number {
-  const x = clamp01(t);
-  const c1 = 0.85;
-  const c3 = c1 + 1;
-  return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
-}
 
 /**
  * Computes an individual lily's smooth opening progress (0 = closed teardrop bud, 1 = full recurved bloom)

@@ -3,7 +3,7 @@ import {
   LANGUAGES,
   CLOSEUP_PHRASES,
   getAtlasVariantText,
-} from '../data/languageData';
+} from '../../data/languageData';
 
 export interface AtlasCellMetric {
   u0: number;
