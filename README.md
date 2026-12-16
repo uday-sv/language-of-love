@@ -5,8 +5,8 @@
 ### *22,186 ways to say "I love you" — plus five living 3D worlds inside one dark studio canvas.*
 
 <p>
-  <a href="https://language-of-love-3d.ai.studio">
-    <img src="https://img.shields.io/badge/LIVE_DEMO-language--of--love--3d.ai.studio-ff5fa8?style=for-the-badge&logo=sparkles&logoColor=white" alt="Live Demo" />
+  <a href="https://uday-sv.github.io/language-of-love/">
+    <img src="https://img.shields.io/badge/LIVE_DEMO-uday--sv.github.io%2Flanguage--of--love-ff5fa8?style=for-the-badge&logo=sparkles&logoColor=white" alt="Live Demo" />
   </a>
 </p>
 
@@ -20,7 +20,7 @@
 
 <br />
 
-> **Live Experience:** [**https://language-of-love-3d.ai.studio**](https://language-of-love-3d.ai.studio)
+> **Live Experience:** [**https://uday-sv.github.io/language-of-love/**](https://uday-sv.github.io/language-of-love/)
 
 </div>
 
@@ -30,7 +30,7 @@
 
 **Language of Love** is a full-screen 3D web experience built with **Three.js**, **React**, and **TypeScript**.
 
-When the page opens, thousands of *"I love you"* phrases written in **117 languages** stream across a starry night sky and weave themselves into a glowing 3D rose. From the top-right pill button, you can also switch smoothly between **five different 3D scenes** — each with its own music-free choreography, interactive camera, and live-typing code panel.
+When the page opens, thousands of *"I love you"* phrases written in **117 languages** stream across a starry night sky and weave themselves into a glowing 3D rose. From the top-right pill button, you can also switch smoothly between **five different 3D scenes** — each with its own choreography, interactive camera, and live-typing code panel.
 
 ---
 
@@ -113,7 +113,7 @@ Every folder in this repository includes a short, plain-English `README.md` expl
 
 | Folder | What's Inside | Guide |
 | :--- | :--- | :--- |
-| `.github/` | GitHub configuration and Pages deployment setup | [.github/README.md](./.github/README.md) |
+| `.github/workflows/` | Automatic build and GitHub Pages deploy setup | [.github/workflows/README.md](./.github/workflows/README.md) |
 | `src/` | App shell, layout, and global styles | [src/README.md](./src/README.md) |
 | `src/data/` | 117 languages expanded into 22,186 phrases | [src/data/README.md](./src/data/README.md) |
 | `src/components/` | HUD overlay, theme dropdown & live code terminal | [src/components/README.md](./src/components/README.md) |
@@ -137,6 +137,6 @@ Every folder in this repository includes a short, plain-English `README.md` expl
 
 <br />
 
-[**✨ Open Language of Love →**](https://language-of-love-3d.ai.studio)
+[**✨ Open Language of Love →**](https://uday-sv.github.io/language-of-love/)
 
 </div>
