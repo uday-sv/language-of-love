@@ -144,6 +144,113 @@
   );
 }
 
+/* Smooth theme picker popover reveal */
+@keyframes themeMenuEnter {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.theme-menu-enter {
+  animation: themeMenuEnter 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Subtle header title crossfade on theme change */
+@keyframes headerTitleFade {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.header-title-fade {
+  animation: headerTitleFade 320ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Smooth terminal code exit lift & active settle */
+.terminal-code-viewport {
+  transition:
+    opacity 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    filter 320ms ease;
+  will-change: opacity, transform;
+}
+
+.terminal-code-exiting {
+  opacity: 0.14;
+  transform: translateY(-5px);
+  filter: blur(1px);
+}
+
+.terminal-code-active {
+  opacity: 1;
+  transform: translateY(0);
+  filter: blur(0);
+}
+
+/* Staggered terminal line cascade reveal on theme or tab change */
+@keyframes terminalLineCascade {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.terminal-line-cascade {
+  animation: terminalLineCascade 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Gentle tab bar glide on scene swap */
+@keyframes terminalTabsEnter {
+  from {
+    opacity: 0;
+    transform: translateX(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.terminal-tabs-enter {
+  animation: terminalTabsEnter 280ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Luminous accent scanline sweeping across top edge of terminal during theme switch */
+@keyframes terminalScanSweep {
+  0% {
+    opacity: 0;
+    transform: translateX(-60%) scaleX(0.45);
+  }
+  25% {
+    opacity: 0.95;
+  }
+  80% {
+    opacity: 0.85;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(60%) scaleX(0.55);
+  }
+}
+
+.terminal-scan-bar {
+  animation: terminalScanSweep 950ms cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .scene-switch-pulse-ring {
     animation: none;
@@ -155,6 +262,23 @@
   }
   .scene-switch-pill {
     transition: opacity 150ms ease;
+  }
+  .theme-menu-enter,
+  .header-title-fade,
+  .terminal-line-cascade,
+  .terminal-tabs-enter,
+  .terminal-scan-bar {
+    animation: none;
+  }
+  .terminal-code-viewport {
+    transition: opacity 140ms ease;
+    filter: none;
+    transform: none;
+  }
+  .terminal-code-exiting {
+    opacity: 0.35;
+    transform: none;
+    filter: none;
   }
 }
 

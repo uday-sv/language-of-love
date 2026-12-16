@@ -4,6 +4,7 @@ import {
   type SceneId,
   type UnifiedFrameSnapshot,
 } from './scene/SceneManager';
+import { isValidSceneId, THEME_REGISTRY } from './scene/themeRegistry';
 import { HudOverlay } from './components/HudOverlay';
 import { TerminalPanel } from './components/TerminalPanel';
 
@@ -19,7 +20,7 @@ function readInitialQueryParams(): {
   }
   const params = new URLSearchParams(window.location.search);
   const rawScene = params.get('scene');
-  const initialScene: SceneId = rawScene === 'lily' ? 'lily' : 'rose';
+  const initialScene: SceneId = isValidSceneId(rawScene) ? rawScene : 'rose';
   const rawT = params.get('t');
   const parsedT = rawT !== null ? Number(rawT) : 0;
   const initialTime = Number.isFinite(parsedT) && parsedT >= 0 ? parsedT : 0;
@@ -50,8 +51,9 @@ export default function App() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [activeScene, setActiveScene] = useState<SceneId>(initialParams.current.initialScene);
   const [isTransitioning, setIsTransitioning] = useState(false);
+  const [transitionTarget, setTransitionTarget] = useState<SceneId | null>(null);
   const [activePhase, setActivePhase] = useState<string>(
-    initialParams.current.initialScene === 'rose' ? 'bud' : 'stems',
+    THEME_REGISTRY[initialParams.current.initialScene].initialPhase,
   );
   const [phaseFlags, setPhaseFlags] = useState<[boolean, boolean, boolean, boolean]>([
     true,
@@ -110,7 +112,6 @@ export default function App() {
       captionContainerRef.current.style.opacity = (snapshot.captionOpacity * fadeMul).toFixed(3);
     }
 
-    // Throttle terminal auto-typer React updates cleanly to ~8Hz (zero jitter on canvas)
     const nowMs = performance.now();
     if (
       nowMs - lastTerminalUpdateMsRef.current >= 120 ||
@@ -153,7 +154,7 @@ export default function App() {
     (nextScene: SceneId) => {
       resetDomCaches();
       setActiveScene(nextScene);
-      setActivePhase(nextScene === 'rose' ? 'bud' : 'stems');
+      setActivePhase(THEME_REGISTRY[nextScene].initialPhase);
       setPhaseFlags([true, false, false, false]);
       setIsComplete(false);
       setHasInteracted(false);
@@ -183,7 +184,10 @@ export default function App() {
       onFirstInteract: () => setHasInteracted(true),
       onError: (msg) => setErrorMessage(msg),
       onSceneCommitted: handleSceneCommitted,
-      onTransitionStateChange: (t) => setIsTransitioning(t),
+      onTransitionStateChange: (t, target) => {
+        setIsTransitioning(t);
+        setTransitionTarget(target);
+      },
       onTransitionVeil: handleTransitionVeil,
     });
 
@@ -198,7 +202,7 @@ export default function App() {
 
   const handleReplay = useCallback(() => {
     resetDomCaches();
-    setActivePhase(activeScene === 'rose' ? 'bud' : 'stems');
+    setActivePhase(THEME_REGISTRY[activeScene].initialPhase);
     setPhaseFlags([true, false, false, false]);
     setIsComplete(false);
     setHasInteracted(false);
@@ -206,10 +210,9 @@ export default function App() {
     managerRef.current?.replay();
   }, [activeScene, resetDomCaches]);
 
-  const handleSwitchScene = useCallback(() => {
-    const target: SceneId = activeScene === 'rose' ? 'lily' : 'rose';
+  const handleSelectScene = useCallback((target: SceneId) => {
     managerRef.current?.switchTo(target);
-  }, [activeScene]);
+  }, []);
 
   const appState = errorMessage
     ? 'error'
@@ -221,12 +224,7 @@ export default function App() {
           ? 'complete'
           : 'playing';
 
-  const headerTitle =
-    activeScene === 'rose'
-      ? 'Language_of_Love — React · Three.js'
-      : 'Lily_Bouquet — 3D Silk & Glyphs · Three.js';
-
-  const headerMeta = activeScene === 'rose' ? '117 langs' : '4.8k glyphs';
+  const currentTheme = THEME_REGISTRY[activeScene];
 
   return (
     <main
@@ -242,11 +240,14 @@ export default function App() {
           <span className="h-2.5 w-2.5 rounded-full bg-[#ffbd2e]" />
           <span className="h-2.5 w-2.5 rounded-full bg-[#27c93f]" />
         </div>
-        <span className="font-mono-timer truncate px-2 text-[11px] tracking-[0.02em] text-white/75 sm:text-[12px]">
-          {headerTitle}
+        <span
+          key={`hdr-${activeScene}`}
+          className="header-title-fade font-mono-timer truncate px-2 text-[11px] tracking-[0.02em] text-white/75 sm:text-[12px]"
+        >
+          {currentTheme.headerTitle}
         </span>
         <span className="font-mono-timer hidden text-[10.5px] text-white/35 sm:inline">
-          {headerMeta}
+          {currentTheme.headerMeta}
         </span>
         <span className="w-[42px] sm:hidden" aria-hidden="true" />
       </header>
@@ -256,11 +257,7 @@ export default function App() {
         <div
           ref={canvasMountRef}
           className="absolute inset-0 h-full w-full"
-          aria-label={
-            activeScene === 'rose'
-              ? 'Language of Love interactive 3D rose'
-              : 'Lily Bouquet interactive 3D glyph mosaic'
-          }
+          aria-label={currentTheme.canvasAriaLabel}
         />
 
         {/* Soft radial transition veil crossfade (opacity driven smoothly via ref) */}
@@ -296,7 +293,7 @@ export default function App() {
             isTransitioning={isTransitioning}
             showInteractHint={isComplete && !hasInteracted}
             onReplay={handleReplay}
-            onSwitchScene={handleSwitchScene}
+            onSelectScene={handleSelectScene}
           />
         )}
       </div>
@@ -305,6 +302,8 @@ export default function App() {
       {!errorMessage && (
         <TerminalPanel
           sceneId={activeScene}
+          transitionTarget={transitionTarget}
+          isTransitioning={isTransitioning}
           progress={terminalProgress}
           isComplete={isComplete}
           collapsed={terminalCollapsed}

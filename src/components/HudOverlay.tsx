@@ -20,7 +20,7 @@ interface HudOverlayProps {
   isTransitioning: boolean;
   showInteractHint: boolean;
   onReplay: () => void;
-  onSwitchScene: () => void;
+  onSelectScene: (sceneId: SceneId) => void;
 }
 
 interface PhaseLegendItem {
@@ -68,6 +68,48 @@ const SCENE_HUD_CONFIG: Record<SceneId, SceneHudConfig> = {
       { id: 'bloom', label: 'bloom', dotColor: '#ffd76a' },
     ],
   },
+  sakura: {
+    primaryLabel: 'petals',
+    primaryTotal: '/ 1,500',
+    secondaryLabel: 'blossoms',
+    secondaryTotal: '/ 120',
+    progressGradient: 'linear-gradient(90deg, #d85a98 0%, #ff8ec2 52%, #ffe3ef 100%)',
+    interactHint: 'drag to drift the breeze',
+    phases: [
+      { id: 'bough', label: 'bough', dotColor: '#c284b0' },
+      { id: 'moon', label: 'moon', dotColor: '#f6e4ef' },
+      { id: 'blossom', label: 'blossom', dotColor: '#ff8ec2' },
+      { id: 'drift', label: 'drift', dotColor: '#ffd4e6' },
+    ],
+  },
+  galaxy: {
+    primaryLabel: 'stars',
+    primaryTotal: '/ 18,000',
+    secondaryLabel: 'spiral arms',
+    secondaryTotal: '/ 5',
+    progressGradient: 'linear-gradient(90deg, #ffd28a 0%, #ff74b0 48%, #72c8ff 100%)',
+    interactHint: 'drag or pinch to explore',
+    phases: [
+      { id: 'core', label: 'core', dotColor: '#ffd28a' },
+      { id: 'arms', label: 'arms', dotColor: '#ff74b0' },
+      { id: 'nebula', label: 'nebula', dotColor: '#a87dff' },
+      { id: 'orbit', label: 'orbit', dotColor: '#72c8ff' },
+    ],
+  },
+  fireflies: {
+    primaryLabel: 'fireflies',
+    primaryTotal: '/ 420',
+    secondaryLabel: 'petals',
+    secondaryTotal: '/ 24',
+    progressGradient: 'linear-gradient(90deg, #4df5c8 0%, #ffd966 55%, #ff8ec6 100%)',
+    interactHint: 'drag or pinch to orbit',
+    phases: [
+      { id: 'ripples', label: 'ripples', dotColor: '#4df5c8' },
+      { id: 'lotus', label: 'lotus', dotColor: '#ff90c6' },
+      { id: 'glow', label: 'glow', dotColor: '#ffd966' },
+      { id: 'fireflies', label: 'fireflies', dotColor: '#7dffd0' },
+    ],
+  },
 };
 
 export function HudOverlay({
@@ -78,13 +120,13 @@ export function HudOverlay({
   isTransitioning,
   showInteractHint,
   onReplay,
-  onSwitchScene,
+  onSelectScene,
 }: HudOverlayProps) {
   const cfg = SCENE_HUD_CONFIG[sceneId];
 
   return (
     <div className="pointer-events-none absolute inset-0 z-10 flex flex-col justify-between">
-      {/* Top Row: Left Counters HUD + Right Switch Pill & Replay Action */}
+      {/* Top Row: Left Counters HUD + Right Theme Switch Pill & Replay Action */}
       <div className="flex items-start justify-between gap-3 px-4 pt-3.5 sm:px-6 sm:pt-5">
         {/* Top-Left HUD */}
         <div
@@ -93,7 +135,7 @@ export function HudOverlay({
           className="flex flex-col gap-2.5 transition-opacity duration-300 sm:gap-3"
           aria-live="off"
         >
-          {/* Primary counter (sentences / glyphs) */}
+          {/* Primary counter */}
           <div className="flex flex-col">
             <span
               data-testid="primary-counter-label"
@@ -106,9 +148,9 @@ export function HudOverlay({
                 ref={refs.primaryValue}
                 data-testid="sentences-count"
                 className={`font-hud font-bold leading-none tracking-tight text-white tabular-nums ${
-                  sceneId === 'lily'
-                    ? 'text-[26px] sm:text-[34px]'
-                    : 'text-[30px] sm:text-[36px]'
+                  sceneId === 'rose'
+                    ? 'text-[30px] sm:text-[36px]'
+                    : 'text-[26px] sm:text-[34px]'
                 }`}
               >
                 0
@@ -119,7 +161,7 @@ export function HudOverlay({
             </div>
           </div>
 
-          {/* Secondary counter (languages / blooms) */}
+          {/* Secondary counter */}
           <div className="flex flex-col">
             <span
               data-testid="secondary-counter-label"
@@ -132,9 +174,9 @@ export function HudOverlay({
                 ref={refs.secondaryValue}
                 data-testid="languages-count"
                 className={`font-hud font-bold leading-none tracking-tight text-white tabular-nums ${
-                  sceneId === 'lily'
-                    ? 'text-[26px] sm:text-[34px]'
-                    : 'text-[30px] sm:text-[36px]'
+                  sceneId === 'rose'
+                    ? 'text-[30px] sm:text-[36px]'
+                    : 'text-[26px] sm:text-[34px]'
                 }`}
               >
                 0
@@ -146,12 +188,12 @@ export function HudOverlay({
           </div>
         </div>
 
-        {/* Top-Right Actions: Switch Pill always anchored top-right, Replay fades in cleanly beside/below */}
+        {/* Top-Right Actions: Theme Pill always anchored top-right, Replay fades in cleanly beside/below */}
         <div className="flex flex-col items-end gap-2 sm:flex-row-reverse sm:items-center sm:gap-2.5">
           <SceneSwitchButton
             activeScene={sceneId}
             disabled={isTransitioning}
-            onSwitch={onSwitchScene}
+            onSelectScene={onSelectScene}
           />
 
           <div
@@ -184,19 +226,35 @@ export function HudOverlay({
           style={{ opacity: 0 }}
           className="mx-auto mb-2.5 w-full max-w-[94vw] px-3 text-center transition-opacity duration-300 sm:mb-4 sm:max-w-[540px]"
         >
-          {sceneId === 'rose' ? (
+          {sceneId === 'rose' && (
             <p className="font-serif-editorial text-[18px] italic leading-[1.4] tracking-[0.005em] text-[#fff6fb]/92 [text-shadow:0_2px_18px_rgba(4,3,10,0.95)] sm:text-[21px]">
               <span className="block">Love has no language,</span>
               <span className="block whitespace-nowrap">
                 yet every language knows how to express it.
               </span>
             </p>
-          ) : (
+          )}
+          {sceneId === 'lily' && (
             <p className="font-serif-editorial text-balance text-[18px] leading-[1.38] tracking-[0.01em] text-[#fff3c4] [text-shadow:0_2px_18px_rgba(4,3,10,0.95)] sm:text-[22px]">
               <span>Who needs flowers</span>{' '}
               <span className="whitespace-nowrap">
                 when <em className="italic">you</em> can code them?
               </span>
+            </p>
+          )}
+          {sceneId === 'sakura' && (
+            <p className="font-serif-editorial text-balance text-[18px] italic leading-[1.4] tracking-[0.008em] text-[#ffedf6]/95 [text-shadow:0_2px_18px_rgba(4,3,10,0.98),0_0_8px_rgba(4,3,10,0.9)] sm:text-[22px]">
+              Even the briefest bloom leaves spring in the air.
+            </p>
+          )}
+          {sceneId === 'galaxy' && (
+            <p className="font-serif-editorial text-balance text-[18px] italic leading-[1.4] tracking-[0.008em] text-[#eaf5ff]/95 [text-shadow:0_2px_18px_rgba(4,3,10,0.98),0_0_8px_rgba(4,3,10,0.9)] sm:text-[22px]">
+              Every atom in you was forged inside a star.
+            </p>
+          )}
+          {sceneId === 'fireflies' && (
+            <p className="font-serif-editorial text-balance text-[18px] italic leading-[1.4] tracking-[0.008em] text-[#e8fff5]/95 [text-shadow:0_2px_18px_rgba(4,3,10,0.98),0_0_8px_rgba(4,3,10,0.9)] sm:text-[22px]">
+              Still water holds the quietest light.
             </p>
           )}
         </div>

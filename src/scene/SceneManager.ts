@@ -3,10 +3,17 @@ import {
   LilyBouquetExperience,
   preloadLilyBouquetAssets,
 } from './LilyBouquetExperience';
+import { SakuraMoonExperience } from './SakuraMoonExperience';
+import { SpiralCosmosExperience } from './SpiralCosmosExperience';
+import { FireflyLotusExperience } from './FireflyLotusExperience';
 import type { TimelineSnapshot } from './timeline';
 import { easeInOutCubic, type LilyTimelineSnapshot } from './lilyTimeline';
+import type { SakuraTimelineSnapshot } from './sakuraTimeline';
+import type { GalaxyTimelineSnapshot } from './galaxyTimeline';
+import type { FireflyTimelineSnapshot } from './fireflyTimeline';
+import type { SceneId } from './themeRegistry';
 
-export type SceneId = 'rose' | 'lily';
+export type { SceneId } from './themeRegistry';
 
 export interface UnifiedFrameSnapshot {
   sceneId: SceneId;
@@ -14,8 +21,8 @@ export interface UnifiedFrameSnapshot {
   progress: number; // 0..1
   isComplete: boolean;
   hudOpacity: number;
-  primaryCount: number; // sentences (rose) or glyphs (lily)
-  secondaryCount: number; // languages (rose) or blooms (lily)
+  primaryCount: number;
+  secondaryCount: number;
   timerText: string;
   captionOpacity: number;
   activePhase: string;
@@ -32,9 +39,16 @@ export interface SceneManagerOptions {
   onFirstInteract?: () => void;
   onError?: (message: string) => void;
   onSceneCommitted?: (sceneId: SceneId) => void;
-  onTransitionStateChange?: (transitioning: boolean) => void;
+  onTransitionStateChange?: (transitioning: boolean, targetScene: SceneId | null) => void;
   onTransitionVeil?: (veilOpacity: number, hudFadeMultiplier: number) => void;
 }
+
+type ActiveExperience =
+  | RoseExperience
+  | LilyBouquetExperience
+  | SakuraMoonExperience
+  | SpiralCosmosExperience
+  | FireflyLotusExperience;
 
 const TRANSITION_DURATION_MS = 1600;
 const REDUCED_TRANSITION_MS = 220;
@@ -78,16 +92,63 @@ function adaptLilySnapshot(s: LilyTimelineSnapshot): UnifiedFrameSnapshot {
   };
 }
 
+function adaptSakuraSnapshot(s: SakuraTimelineSnapshot): UnifiedFrameSnapshot {
+  return {
+    sceneId: 'sakura',
+    time: s.time,
+    progress: s.progress,
+    isComplete: s.isComplete,
+    hudOpacity: s.hudOpacity,
+    primaryCount: s.petalCount,
+    secondaryCount: s.blossomCount,
+    timerText: s.timerText,
+    captionOpacity: s.captionOpacity,
+    activePhase: s.phases.active,
+    phaseFlags: [s.phases.bough, s.phases.moon, s.phases.blossom, s.phases.drift],
+  };
+}
+
+function adaptGalaxySnapshot(s: GalaxyTimelineSnapshot): UnifiedFrameSnapshot {
+  return {
+    sceneId: 'galaxy',
+    time: s.time,
+    progress: s.progress,
+    isComplete: s.isComplete,
+    hudOpacity: s.hudOpacity,
+    primaryCount: s.starCount,
+    secondaryCount: s.armCount,
+    timerText: s.timerText,
+    captionOpacity: s.captionOpacity,
+    activePhase: s.phases.active,
+    phaseFlags: [s.phases.core, s.phases.arms, s.phases.nebula, s.phases.orbit],
+  };
+}
+
+function adaptFireflySnapshot(s: FireflyTimelineSnapshot): UnifiedFrameSnapshot {
+  return {
+    sceneId: 'fireflies',
+    time: s.time,
+    progress: s.progress,
+    isComplete: s.isComplete,
+    hudOpacity: s.hudOpacity,
+    primaryCount: s.fireflyCount,
+    secondaryCount: s.petalCount,
+    timerText: s.timerText,
+    captionOpacity: s.captionOpacity,
+    activePhase: s.phases.active,
+    phaseFlags: [s.phases.ripples, s.phases.lotus, s.phases.glow, s.phases.fireflies],
+  };
+}
+
 /**
- * Mounts exactly one Three.js scene at a time inside the shared canvas container.
- * Pauses & disposes the inactive scene completely on switch, preloads the Lily
- * Bouquet glyph atlas during idle time after the rose completes, and orchestrates
- * the smooth 1.6s disperse + radial-veil transition between scenes.
+ * Mounts strictly one Three.js scene at a time inside the shared canvas container,
+ * completely disposing the inactive scene at the midpoint of the 1.6s disperse +
+ * radial-veil crossfade transition across all 5 themes.
  */
 export class SceneManager {
   private readonly options: SceneManagerOptions;
   private activeSceneId: SceneId;
-  private activeInstance: RoseExperience | LilyBouquetExperience | null = null;
+  private activeInstance: ActiveExperience | null = null;
 
   private disposed = false;
   private transitioning = false;
@@ -120,7 +181,6 @@ export class SceneManager {
   private async mountScene(sceneId: SceneId, initialTime: number, paused: boolean): Promise<void> {
     if (this.disposed) return;
 
-    // Ensure previous scene is completely disposed before creating the next one
     if (this.activeInstance) {
       this.activeInstance.dispose();
       this.activeInstance = null;
@@ -146,7 +206,7 @@ export class SceneManager {
       });
       this.activeInstance = rose;
       await rose.init();
-    } else {
+    } else if (sceneId === 'lily') {
       const lily = new LilyBouquetExperience({
         container: this.options.container,
         initialTime,
@@ -161,6 +221,51 @@ export class SceneManager {
       });
       this.activeInstance = lily;
       await lily.init();
+    } else if (sceneId === 'sakura') {
+      const sakura = new SakuraMoonExperience({
+        container: this.options.container,
+        initialTime,
+        paused,
+        onReady: () => this.options.onReady?.(),
+        onFrame: (snapshot) => {
+          if (this.disposed || this.activeInstance !== sakura) return;
+          this.options.onFrame?.(adaptSakuraSnapshot(snapshot));
+        },
+        onFirstInteract: () => this.options.onFirstInteract?.(),
+        onError: (msg) => this.options.onError?.(msg),
+      });
+      this.activeInstance = sakura;
+      await sakura.init();
+    } else if (sceneId === 'galaxy') {
+      const galaxy = new SpiralCosmosExperience({
+        container: this.options.container,
+        initialTime,
+        paused,
+        onReady: () => this.options.onReady?.(),
+        onFrame: (snapshot) => {
+          if (this.disposed || this.activeInstance !== galaxy) return;
+          this.options.onFrame?.(adaptGalaxySnapshot(snapshot));
+        },
+        onFirstInteract: () => this.options.onFirstInteract?.(),
+        onError: (msg) => this.options.onError?.(msg),
+      });
+      this.activeInstance = galaxy;
+      await galaxy.init();
+    } else {
+      const fireflies = new FireflyLotusExperience({
+        container: this.options.container,
+        initialTime,
+        paused,
+        onReady: () => this.options.onReady?.(),
+        onFrame: (snapshot) => {
+          if (this.disposed || this.activeInstance !== fireflies) return;
+          this.options.onFrame?.(adaptFireflySnapshot(snapshot));
+        },
+        onFirstInteract: () => this.options.onFirstInteract?.(),
+        onError: (msg) => this.options.onError?.(msg),
+      });
+      this.activeInstance = fireflies;
+      await fireflies.init();
     }
   }
 
@@ -189,22 +294,14 @@ export class SceneManager {
     this.activeInstance?.replay();
   }
 
-  /**
-   * Smoothly transitions between 'rose' and 'lily' over ~1.6s (or ~0.22s if reduced motion):
-   *  - Exit half: outgoing scene's words/glyphs drift outward & fade, bloom dips softly,
-   *    soft radial veil rises, and HUD fades gently.
-   *  - Midpoint: outgoing scene is disposed, new scene mounts from t=0, HUD swaps labels.
-   *  - Enter half: radial veil fades away smoothly as the incoming scene blooms from t=0.
-   */
   public switchTo(targetScene: SceneId): void {
     if (this.disposed || this.transitioning || targetScene === this.activeSceneId) {
       return;
     }
 
     this.transitioning = true;
-    this.options.onTransitionStateChange?.(true);
+    this.options.onTransitionStateChange?.(true, targetScene);
 
-    // Warm up glyph atlas right away if switching to Lily before rose finished
     if (targetScene === 'lily' && !this.lilyPreloaded) {
       this.lilyPreloaded = true;
       preloadLilyBouquetAssets();
@@ -222,12 +319,10 @@ export class SceneManager {
       const rawP = Math.min(1, elapsed / exitMs);
       const eased = easeInOutCubic(rawP);
 
-      // Drift words/glyphs outward & dip bloom softly (skipped in reduced-motion)
       if (!reduced && this.activeInstance) {
         this.activeInstance.setDisperse(eased, 1 - 0.42 * eased);
       }
 
-      // Soft radial veil rises smoothly; HUD crossfades out gently
       this.options.onTransitionVeil?.(eased, 1 - eased);
 
       if (rawP < 1) {
@@ -243,10 +338,8 @@ export class SceneManager {
   private async commitSwitchAndFadeIn(targetScene: SceneId, enterMs: number): Promise<void> {
     if (this.disposed) return;
 
-    // Notify UI to switch HUD labels/counters/caption behind the peak veil (zero layout shift)
     this.options.onSceneCommitted?.(targetScene);
 
-    // Dispose old scene and mount target scene cleanly starting at t = 0
     await this.mountScene(targetScene, 0, false);
     if (this.disposed) return;
 
@@ -264,7 +357,7 @@ export class SceneManager {
       } else {
         this.options.onTransitionVeil?.(0, 1);
         this.transitioning = false;
-        this.options.onTransitionStateChange?.(false);
+        this.options.onTransitionStateChange?.(false, null);
       }
     };
 
